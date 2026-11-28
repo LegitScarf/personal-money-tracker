@@ -18,7 +18,6 @@
     }
   ],
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index.py" },
     {
       "source": "/((?!api/|assets/|icons/|manifest\\.webmanifest|sw\\.js|apple-touch-icon\\.png).*)",
       "destination": "/index.html"
