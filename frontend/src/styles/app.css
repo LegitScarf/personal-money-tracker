@@ -639,6 +639,34 @@
   gap: var(--space-md);
 }
 
+/* Access Lock Screen */
+.lock-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-lg);
+}
+
+.lock-card {
+  width: 100%;
+  max-width: 26rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.lock-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.lock-error {
+  font-size: var(--text-xs);
+  color: var(--color-accent-2);
+}
+
 /* Responsive rules across mobile (375px), tablet (768px), desktop (1280px+) */
 @media (max-width: 64rem) {
   .allowance-strip,

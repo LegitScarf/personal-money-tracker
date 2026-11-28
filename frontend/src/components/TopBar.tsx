@@ -8,6 +8,8 @@ interface TopBarProps {
   onSelectMonth: (month: string) => void;
   theme: ThemeType;
   onToggleTheme: () => void;
+  lockEnabled?: boolean;
+  onLock?: () => void;
 }
 
 const TABS: { id: AppTab; label: string }[] = [
@@ -25,6 +27,8 @@ export function TopBar({
   onSelectMonth,
   theme,
   onToggleTheme,
+  lockEnabled = false,
+  onLock,
 }: TopBarProps) {
   const showCyclePicker = (activeTab === 'overview' || activeTab === 'ledger') && availableCycles.length > 0;
 
@@ -89,6 +93,17 @@ export function TopBar({
           >
             {theme === 'dusk' ? 'Theme: Dusk' : 'Theme: Almanac'}
           </button>
+
+          {lockEnabled && onLock && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--compact"
+              onClick={onLock}
+              title="Lock session"
+            >
+              Lock
+            </button>
+          )}
         </div>
       </div>
     </header>

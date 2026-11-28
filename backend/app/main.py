@@ -2,29 +2,26 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import FRONTEND_DIST_DIR, today_ist
-from .database import Base, SessionLocal, engine
-from .routers import cycles, dashboard, settings, transactions
-from .services.cycles import ensure_current_cycle, get_or_create_settings
+from .database import ensure_db_bootstrapped
+from .routers import auth, cycles, dashboard, settings, transactions
+from .security import require_auth
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    with SessionLocal() as db:
-        get_or_create_settings(db)
-        ensure_current_cycle(db)
+    ensure_db_bootstrapped()
     yield
 
 
 app = FastAPI(
     title="Personal Money Tracker API",
-    version="1.0.0",
+    version="1.1.0",
     lifespan=lifespan,
 )
 
@@ -41,10 +38,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(dashboard.router)
-app.include_router(transactions.router)
-app.include_router(cycles.router)
-app.include_router(settings.router)
+protected = [Depends(require_auth)]
+app.include_router(auth.router)
+app.include_router(dashboard.router, dependencies=protected)
+app.include_router(transactions.router, dependencies=protected)
+app.include_router(cycles.router, dependencies=protected)
+app.include_router(settings.router, dependencies=protected)
 
 
 @app.get("/api/health")
@@ -61,5 +60,8 @@ if FRONTEND_DIST_DIR.exists():
     def serve_spa(full_path: str):
         candidate = FRONTEND_DIST_DIR / full_path
         if full_path and candidate.is_file():
-            return FileResponse(str(candidate))
+            headers = {}
+            if candidate.name in ("sw.js", "manifest.webmanifest"):
+                headers["Cache-Control"] = "no-cache"
+            return FileResponse(str(candidate), headers=headers)
         return FileResponse(str(FRONTEND_DIST_DIR / "index.html"))

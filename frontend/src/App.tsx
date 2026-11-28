@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { LockScreen } from './components/LockScreen';
 import { TopBar } from './components/TopBar';
 import { api } from './lib/apiClient';
 import { formatInr } from './lib/format';
@@ -46,6 +47,10 @@ export function App() {
   const [categoryFilter, setCategoryFilter] = useState<string>(initialUrl.category);
   const [searchQuery, setSearchQuery] = useState<string>(initialUrl.q);
 
+  const [authChecked, setAuthChecked] = useState<boolean>(false);
+  const [lockEnabled, setLockEnabled] = useState<boolean>(false);
+  const [authenticated, setAuthenticated] = useState<boolean>(false);
+
   const [theme, setTheme] = useState<ThemeType>('dusk');
   const [settings, setSettings] = useState<SettingsRead | null>(null);
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
@@ -54,7 +59,6 @@ export function App() {
   const [refreshToken, setRefreshToken] = useState<number>(0);
   const [deletedUndo, setDeletedUndo] = useState<TransactionRead | null>(null);
 
-  // Sync URL query parameters (Hallmark app screen rule: state lives in the URL)
   useEffect(() => {
     const sp = new URLSearchParams();
     if (activeTab !== 'overview') sp.set('tab', activeTab);
@@ -76,13 +80,40 @@ export function App() {
       setCategoryFilter(st.category);
       setSearchQuery(st.q);
     }
+    function onUnauthorized() {
+      setAuthenticated(false);
+    }
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('tracker:unauthorized', onUnauthorized);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('tracker:unauthorized', onUnauthorized);
+    };
   }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getAuthStatus()
+      .then((res) => {
+        if (!active) return;
+        setLockEnabled(res.lock_enabled);
+        setAuthenticated(res.authenticated);
+        setAuthChecked(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthChecked(true);
+        setAuthenticated(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const loadCoreState = useCallback(
     async (monthOverride?: string) => {
@@ -114,8 +145,10 @@ export function App() {
   );
 
   useEffect(() => {
-    void loadCoreState();
-  }, [loadCoreState]);
+    if (authChecked && authenticated) {
+      void loadCoreState();
+    }
+  }, [authChecked, authenticated, loadCoreState]);
 
   async function refreshAll() {
     await loadCoreState();
@@ -160,6 +193,37 @@ export function App() {
     void api.updateSettings({ default_theme: nextTheme, apply_to_active_cycle: false });
   }
 
+  async function handleLock() {
+    await api.lockLedger();
+    setDashboard(null);
+    setAuthenticated(false);
+  }
+
+  if (!authChecked) {
+    return (
+      <div className="app-shell">
+        <main className="container">
+          <div className="skeleton-stack" aria-busy="true" aria-label="Checking session">
+            <div className="skeleton-line" />
+            <div className="skeleton-line" />
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (lockEnabled && !authenticated) {
+    return (
+      <div className="app-shell">
+        <LockScreen
+          onUnlocked={() => {
+            setAuthenticated(true);
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell">
       <TopBar
@@ -173,6 +237,8 @@ export function App() {
         }}
         theme={theme}
         onToggleTheme={handleToggleTheme}
+        lockEnabled={lockEnabled}
+        onLock={() => void handleLock()}
       />
 
       <main className="container">

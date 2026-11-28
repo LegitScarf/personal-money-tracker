@@ -1,4 +1,5 @@
 import type {
+  AuthStatusResponse,
   CycleSummary,
   DashboardResponse,
   HistoryResponse,
@@ -11,6 +12,7 @@ import type {
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       ...(init?.headers ?? {}),
@@ -19,6 +21,9 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
+    if (res.status === 401 && !url.includes('/api/auth/unlock')) {
+      window.dispatchEvent(new CustomEvent('tracker:unauthorized'));
+    }
     let detail = `Request failed (${res.status})`;
     try {
       const err = await res.json();
@@ -35,6 +40,23 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getAuthStatus(): Promise<AuthStatusResponse> {
+    return requestJson<AuthStatusResponse>('/api/auth/status');
+  },
+
+  unlockLedger(passcode: string): Promise<AuthStatusResponse> {
+    return requestJson<AuthStatusResponse>('/api/auth/unlock', {
+      method: 'POST',
+      body: JSON.stringify({ passcode }),
+    });
+  },
+
+  lockLedger(): Promise<AuthStatusResponse> {
+    return requestJson<AuthStatusResponse>('/api/auth/lock', {
+      method: 'POST',
+    });
+  },
+
   getDashboard(month?: string): Promise<DashboardResponse> {
     const qs = month ? `?month=${encodeURIComponent(month)}` : '';
     return requestJson<DashboardResponse>(`/api/dashboard${qs}`);

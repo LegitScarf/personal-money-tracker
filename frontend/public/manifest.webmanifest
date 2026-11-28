@@ -1,0 +1,29 @@
+{
+  "name": "Salary Ledger — Monthly Money Tracker",
+  "short_name": "Ledger",
+  "description": "Personal INR 10,000 monthly pool and rolling daily food & travel tracker.",
+  "start_url": "/?tab=overview",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#10131c",
+  "theme_color": "#10131c",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

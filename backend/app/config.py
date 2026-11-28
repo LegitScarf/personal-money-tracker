@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 from datetime import date, datetime
 from pathlib import Path
@@ -12,7 +13,20 @@ REPO_ROOT = BACKEND_DIR.parent
 FRONTEND_DIST_DIR = REPO_ROOT / "frontend" / "dist"
 
 DEFAULT_DB_PATH = BACKEND_DIR / "tracker.db"
-DATABASE_URL = os.getenv("TRACKER_DATABASE_URL", f"sqlite:///{DEFAULT_DB_PATH.as_posix()}")
+
+
+def resolve_database_url() -> str:
+    raw = os.getenv("TRACKER_DATABASE_URL", "").strip()
+    if not raw:
+        return f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
+    if raw.startswith("postgres://"):
+        return raw.replace("postgres://", "postgresql+psycopg://", 1)
+    if raw.startswith("postgresql://"):
+        return raw.replace("postgresql://", "postgresql+psycopg://", 1)
+    return raw
+
+
+DATABASE_URL = resolve_database_url()
 
 DEFAULT_NET_POOL_PAISE = 1_000_000       # INR 10,000.00
 DEFAULT_FOOD_TRAVEL_PAISE = 300_000      # INR 3,000.00
@@ -42,6 +56,22 @@ GENERAL_CATEGORIES = [
     "Health & personal",
     "Emergency & other",
 ]
+
+
+def get_access_passcode() -> str:
+    return os.getenv("TRACKER_ACCESS_PASSCODE", "").strip()
+
+
+def is_lock_enabled() -> bool:
+    return bool(get_access_passcode())
+
+
+def get_session_secret() -> bytes:
+    explicit = os.getenv("TRACKER_SESSION_SECRET", "").strip()
+    if explicit:
+        return explicit.encode("utf-8")
+    passcode = get_access_passcode()
+    return hashlib.sha256(f"salary-ledger-fallback:{passcode}".encode("utf-8")).digest()
 
 
 def now_ist() -> datetime:

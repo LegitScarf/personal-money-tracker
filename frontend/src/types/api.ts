@@ -4,6 +4,11 @@ export type CycleStatus = 'active' | 'closed';
 export type DayStatus = 'past' | 'today' | 'future';
 export type AppTab = 'overview' | 'ledger' | 'history' | 'settings';
 
+export interface AuthStatusResponse {
+  lock_enabled: boolean;
+  authenticated: boolean;
+}
+
 export interface QuickPreset {
   label: string;
   amount_paise: number;
