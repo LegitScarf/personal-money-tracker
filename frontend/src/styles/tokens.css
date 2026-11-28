@@ -1,0 +1,138 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: dusk · dusk: fog/periwinkle-apricot/glass · scope: app · v2.0.0 */
+/* critique: rolling daily allowance strip leads above ruled ledger and zero-baseline SVG charts; no KPI tile wall or gauges */
+
+:root,
+[data-theme="dusk"] {
+  --color-paper: oklch(17.5% 0.014 268);
+  --color-paper-2: oklch(21% 0.016 268);
+  --color-paper-3: oklch(25% 0.017 268);
+  --color-ink: oklch(96% 0.006 75);
+  --color-ink-2: oklch(85% 0.010 262);
+  --color-muted: oklch(70% 0.016 262);
+  --color-rule: oklch(30% 0.016 266);
+  --color-rule-2: oklch(40% 0.018 266);
+  --color-light: oklch(100% 0 0);
+  --color-shade: oklch(10% 0.022 268);
+
+  --color-accent: oklch(77% 0.10 274);
+  --color-accent-ink: oklch(19% 0.035 274);
+  --color-accent-hi: oklch(84% 0.085 274);
+  --color-accent-deep: oklch(44% 0.13 274);
+  --color-accent-soft: oklch(27% 0.045 274);
+  --color-focus: oklch(80% 0.10 274);
+
+  --color-accent-2: oklch(83% 0.095 62);
+  --color-accent-2-ink: oklch(21% 0.040 62);
+  --color-accent-2-soft: oklch(28% 0.045 62);
+
+  --color-well: oklch(95.5% 0.008 75);
+  --color-well-2: oklch(92% 0.010 75);
+  --color-well-ink: oklch(21% 0.016 268);
+  --color-well-muted: oklch(47% 0.016 265);
+  --color-well-rule: oklch(87.5% 0.009 75);
+  --color-card: oklch(99.5% 0.003 75);
+
+  --surface-glass: oklch(22% 0.018 268 / 0.58);
+  --surface-inset: oklch(100% 0 0 / 0.05);
+  --surface-inset-hover: oklch(100% 0 0 / 0.08);
+  --surface-row-split: oklch(100% 0 0 / 0.07);
+  --surface-topbar: oklch(17.5% 0.014 268 / 0.88);
+  --chart-hatch: oklch(34% 0.016 266);
+  --chart-neutral: oklch(45% 0.018 266);
+  --chart-accent-step: oklch(61% 0.10 274);
+
+  --glass-blur: 22px;
+  --glass-hi: inset 0 1px 0 oklch(100% 0 0 / 0.10), inset 0 0 0 1px oklch(100% 0 0 / 0.06);
+  --shadow-card: 0 1px 0 oklch(100% 0 0 / 0.06) inset, 0 40px 80px -32px oklch(8% 0.02 268 / 0.7);
+  --btn-inset: inset 0 1px 0 oklch(100% 0 0 / 0.35);
+
+  --font-display: "Wix Madefor Display", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Wix Madefor Text", ui-sans-serif, system-ui, sans-serif;
+  --font-num: "Wix Madefor Text", ui-sans-serif, system-ui, sans-serif;
+  --font-statement-num: "Wix Madefor Display", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-card: 18px;
+  --radius-inner: 10px;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
+  --rule-firm: 2px;
+  --tracking-display: -0.022em;
+  --display-weight: 500;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-statement: 2.5rem;
+
+  --space-2xs: 0.25rem;
+  --space-xs: 0.5rem;
+  --space-sm: 0.75rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --space-2xl: 2.75rem;
+
+  --container-max: 76rem;
+  --dur-micro: 120ms;
+  --dur-short: 180ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme="almanac"] {
+  --color-paper: oklch(84% 0.012 245);
+  --color-paper-2: oklch(88% 0.010 245);
+  --color-paper-3: oklch(81% 0.012 245);
+  --color-ink: oklch(16% 0.020 245);
+  --color-ink-2: oklch(24% 0.018 245);
+  --color-muted: oklch(38% 0.016 245);
+  --color-rule: oklch(73% 0.013 240);
+  --color-rule-2: oklch(32% 0.018 240);
+  --color-light: oklch(97% 0.006 245);
+  --color-shade: oklch(16% 0.020 245);
+
+  --color-accent: oklch(45% 0.180 350);
+  --color-accent-ink: oklch(97% 0.006 245);
+  --color-accent-hi: oklch(39% 0.170 350);
+  --color-accent-deep: oklch(35% 0.150 350);
+  --color-accent-soft: oklch(90% 0.025 350);
+  --color-focus: oklch(46% 0.190 350);
+
+  --color-accent-2: oklch(48% 0.140 52);
+  --color-accent-2-ink: oklch(97% 0.006 245);
+  --color-accent-2-soft: oklch(90% 0.030 58);
+
+  --color-well: oklch(93.5% 0.008 245);
+  --color-well-2: oklch(89% 0.010 245);
+  --color-well-ink: oklch(16% 0.020 245);
+  --color-well-muted: oklch(38% 0.016 245);
+  --color-well-rule: oklch(76% 0.013 240);
+  --color-card: oklch(96.5% 0.005 245);
+
+  --surface-glass: oklch(93.5% 0.008 245);
+  --surface-inset: oklch(89.5% 0.010 245);
+  --surface-inset-hover: oklch(86% 0.012 245);
+  --surface-row-split: oklch(76% 0.013 240);
+  --surface-topbar: oklch(84% 0.012 245 / 0.94);
+  --chart-hatch: oklch(76% 0.013 240);
+  --chart-neutral: oklch(58% 0.015 245);
+  --chart-accent-step: oklch(60% 0.140 350);
+
+  --glass-blur: 0px;
+  --glass-hi: inset 0 2px 0 oklch(16% 0.020 245);
+  --shadow-card: none;
+  --btn-inset: none;
+
+  --font-display: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Newsreader", ui-serif, Georgia, serif;
+  --font-num: "IBM Plex Mono", ui-monospace, monospace;
+  --font-statement-num: "IBM Plex Mono", ui-monospace, monospace;
+
+  --radius-card: 0px;
+  --radius-inner: 2px;
+  --radius-pill: 2px;
+  --tracking-display: -0.02em;
+  --display-weight: 600;
+}

@@ -1,0 +1,269 @@
+import { useCallback, useEffect, useState } from 'react';
+import { TopBar } from './components/TopBar';
+import { api } from './lib/apiClient';
+import { formatInr } from './lib/format';
+import type {
+  AppTab,
+  DashboardResponse,
+  SettingsRead,
+  ThemeType,
+  TransactionCreate,
+  TransactionRead,
+  TransactionUpdate,
+} from './types/api';
+import { HistoryView } from './views/HistoryView';
+import { LedgerView } from './views/LedgerView';
+import { OverviewView } from './views/OverviewView';
+import { SettingsView } from './views/SettingsView';
+
+function readUrlState(): {
+  tab: AppTab;
+  month: string;
+  pool: string;
+  category: string;
+  q: string;
+} {
+  const sp = new URLSearchParams(window.location.search);
+  const rawTab = sp.get('tab');
+  const tab: AppTab =
+    rawTab === 'ledger' || rawTab === 'history' || rawTab === 'settings'
+      ? rawTab
+      : 'overview';
+  return {
+    tab,
+    month: sp.get('month') ?? '',
+    pool: sp.get('pool') ?? '',
+    category: sp.get('category') ?? '',
+    q: sp.get('q') ?? '',
+  };
+}
+
+export function App() {
+  const initialUrl = readUrlState();
+  const [activeTab, setActiveTab] = useState<AppTab>(initialUrl.tab);
+  const [selectedMonth, setSelectedMonth] = useState<string>(initialUrl.month);
+  const [poolFilter, setPoolFilter] = useState<string>(initialUrl.pool);
+  const [categoryFilter, setCategoryFilter] = useState<string>(initialUrl.category);
+  const [searchQuery, setSearchQuery] = useState<string>(initialUrl.q);
+
+  const [theme, setTheme] = useState<ThemeType>('dusk');
+  const [settings, setSettings] = useState<SettingsRead | null>(null);
+  const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshToken, setRefreshToken] = useState<number>(0);
+  const [deletedUndo, setDeletedUndo] = useState<TransactionRead | null>(null);
+
+  // Sync URL query parameters (Hallmark app screen rule: state lives in the URL)
+  useEffect(() => {
+    const sp = new URLSearchParams();
+    if (activeTab !== 'overview') sp.set('tab', activeTab);
+    if (selectedMonth) sp.set('month', selectedMonth);
+    if (poolFilter) sp.set('pool', poolFilter);
+    if (categoryFilter) sp.set('category', categoryFilter);
+    if (searchQuery) sp.set('q', searchQuery);
+    const qs = sp.toString();
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+    window.history.replaceState(null, '', nextUrl);
+  }, [activeTab, selectedMonth, poolFilter, categoryFilter, searchQuery]);
+
+  useEffect(() => {
+    function onPopState() {
+      const st = readUrlState();
+      setActiveTab(st.tab);
+      setSelectedMonth(st.month);
+      setPoolFilter(st.pool);
+      setCategoryFilter(st.category);
+      setSearchQuery(st.q);
+    }
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  const loadCoreState = useCallback(
+    async (monthOverride?: string) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const targetMonth = monthOverride !== undefined ? monthOverride : selectedMonth;
+        const [settingsData, dashData] = await Promise.all([
+          api.getSettings(),
+          api.getDashboard(targetMonth || undefined),
+        ]);
+        setSettings((prev) => {
+          if (!prev) {
+            setTheme(settingsData.default_theme);
+          }
+          return settingsData;
+        });
+        setDashboard(dashData);
+        if (!targetMonth) {
+          setSelectedMonth(dashData.cycle.month_key);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to connect to backend API.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [selectedMonth]
+  );
+
+  useEffect(() => {
+    void loadCoreState();
+  }, [loadCoreState]);
+
+  async function refreshAll() {
+    await loadCoreState();
+    setRefreshToken((n) => n + 1);
+  }
+
+  async function handleCreateTx(payload: TransactionCreate) {
+    setDeletedUndo(null);
+    await api.createTransaction(payload);
+    await refreshAll();
+  }
+
+  async function handleUpdateTx(id: number, payload: TransactionUpdate) {
+    await api.updateTransaction(id, payload);
+    await refreshAll();
+  }
+
+  async function handleDeleteTx(id: number) {
+    const removed = await api.deleteTransaction(id);
+    setDeletedUndo(removed);
+    await refreshAll();
+  }
+
+  async function handleUndoDelete() {
+    if (!deletedUndo) return;
+    const snapshot = deletedUndo;
+    setDeletedUndo(null);
+    await api.createTransaction({
+      pool: snapshot.pool,
+      category: snapshot.category,
+      amount_paise: snapshot.amount_paise,
+      spent_date: snapshot.spent_date,
+      note: snapshot.note,
+      cycle_id: snapshot.cycle_id,
+    });
+    await refreshAll();
+  }
+
+  function handleToggleTheme() {
+    const nextTheme: ThemeType = theme === 'dusk' ? 'almanac' : 'dusk';
+    setTheme(nextTheme);
+    void api.updateSettings({ default_theme: nextTheme, apply_to_active_cycle: false });
+  }
+
+  return (
+    <div className="app-shell">
+      <TopBar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        selectedMonth={selectedMonth}
+        availableCycles={dashboard?.available_cycles ?? []}
+        onSelectMonth={(m) => {
+          setSelectedMonth(m);
+          void loadCoreState(m);
+        }}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+      />
+
+      <main className="container">
+        {deletedUndo && (
+          <div className="undo-banner" role="status">
+            <span>
+              Removed <strong>{deletedUndo.category}</strong> (
+              <span className="num">{formatInr(deletedUndo.amount_paise)}</span>)
+            </span>
+            <div className="row-actions">
+              <button
+                type="button"
+                className="btn btn--compact"
+                onClick={() => void handleUndoDelete()}
+              >
+                Undo delete
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--compact"
+                onClick={() => setDeletedUndo(null)}
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'overview' && (
+          <OverviewView
+            dashboard={dashboard}
+            settings={settings}
+            loading={loading}
+            error={error}
+            onRetry={() => void loadCoreState()}
+            onCreateTx={handleCreateTx}
+            onUpdateTx={handleUpdateTx}
+            onDeleteTx={handleDeleteTx}
+            onNavigateTab={setActiveTab}
+            onLoadSampleData={async () => {
+              await api.loadSampleData();
+              await refreshAll();
+            }}
+          />
+        )}
+
+        {activeTab === 'ledger' && (
+          <LedgerView
+            selectedMonth={selectedMonth}
+            dashboard={dashboard}
+            settings={settings}
+            poolFilter={poolFilter}
+            categoryFilter={categoryFilter}
+            searchQuery={searchQuery}
+            onChangeFilters={(next) => {
+              if (next.pool !== undefined) setPoolFilter(next.pool);
+              if (next.category !== undefined) setCategoryFilter(next.category);
+              if (next.q !== undefined) setSearchQuery(next.q);
+            }}
+            onCreateTx={handleCreateTx}
+            onUpdateTx={handleUpdateTx}
+            onDeleteTx={handleDeleteTx}
+            refreshToken={refreshToken}
+          />
+        )}
+
+        {activeTab === 'history' && (
+          <HistoryView
+            onInspectMonth={(monthKey) => {
+              setSelectedMonth(monthKey);
+              setActiveTab('overview');
+              void loadCoreState(monthKey);
+            }}
+            onDataChanged={refreshAll}
+            refreshToken={refreshToken}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsView
+            settings={settings}
+            theme={theme}
+            onApplySettings={async (updated) => {
+              setSettings(updated);
+              await refreshAll();
+            }}
+            onThemeChange={(t) => setTheme(t)}
+            onDataChanged={refreshAll}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
