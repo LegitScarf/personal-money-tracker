@@ -58,6 +58,12 @@ class BudgetCycle(Base):
         cascade="all, delete-orphan",
         order_by="desc(Transaction.spent_date), desc(Transaction.id)",
     )
+    incomes: Mapped[list["AdditionalIncome"]] = relationship(
+        "AdditionalIncome",
+        back_populates="cycle",
+        cascade="all, delete-orphan",
+        order_by="desc(AdditionalIncome.received_date), desc(AdditionalIncome.id)",
+    )
 
 
 class Transaction(Base):
@@ -76,3 +82,35 @@ class Transaction(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=now_ist)
 
     cycle: Mapped[BudgetCycle] = relationship("BudgetCycle", back_populates="transactions")
+
+
+class AdditionalIncome(Base):
+    __tablename__ = "additional_incomes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    cycle_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("budget_cycles.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    pool: Mapped[str] = mapped_column(String(16), index=True, nullable=False, default="food_travel")
+    source: Mapped[str] = mapped_column(String(48), nullable=False, default="Other income")
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    received_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    note: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=now_ist)
+
+    cycle: Mapped[BudgetCycle] = relationship("BudgetCycle", back_populates="incomes")
+
+
+class LoanRecord(Base):
+    __tablename__ = "loan_records"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    person_name: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    person_key: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    principal_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    repaid_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(16), index=True, nullable=False, default="open")
+    lent_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    settled_date: Mapped[date | None] = mapped_column(Date, nullable=True, default=None)
+    note: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=now_ist)

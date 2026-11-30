@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..config import now_ist, today_ist
 from ..database import get_db
-from ..models import BudgetCycle, Transaction
+from ..models import AdditionalIncome, BudgetCycle, LoanRecord, Transaction
 from ..schemas import BackupPayload, SettingsRead, SettingsUpdate
 from ..services.cycles import (
     ensure_current_cycle,
@@ -20,6 +20,7 @@ from ..services.cycles import (
     get_or_create_cycle_for_month,
     get_or_create_settings,
     month_bounds,
+    normalize_person_name,
     parse_month_key,
     seed_sample_multi_month_data,
     serialize_settings,
@@ -99,12 +100,15 @@ def clear_sample_data(db: Session = Depends(get_db)) -> dict[str, int]:
     deleted_txns = result.rowcount or 0
     db.commit()
 
-    current_key = format_month_key(today_ist())
+    active_cycle = ensure_current_cycle(db)
     cycles = db.scalars(
-        select(BudgetCycle).options(selectinload(BudgetCycle.transactions))
+        select(BudgetCycle).options(
+            selectinload(BudgetCycle.transactions),
+            selectinload(BudgetCycle.incomes),
+        )
     ).all()
     for c in cycles:
-        if c.month_key != current_key and len(c.transactions) == 0:
+        if c.id != active_cycle.id and len(c.transactions) == 0 and len(c.incomes) == 0:
             db.delete(c)
     db.commit()
     return {"deleted": deleted_txns}
@@ -118,15 +122,21 @@ def export_csv(db: Session = Depends(get_db)) -> Response:
         .options(selectinload(Transaction.cycle))
         .order_by(Transaction.spent_date.desc(), Transaction.id.desc())
     ).all()
+    incomes = db.scalars(
+        select(AdditionalIncome)
+        .options(selectinload(AdditionalIncome.cycle))
+        .order_by(AdditionalIncome.received_date.desc(), AdditionalIncome.id.desc())
+    ).all()
 
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(
-        ["id", "cycle_month", "spent_date", "pool", "category", "amount_inr", "amount_paise", "note", "is_sample"]
+        ["entry_type", "id", "cycle_month", "spent_date", "pool", "category", "amount_inr", "amount_paise", "note"]
     )
     for t in txns:
         writer.writerow(
             [
+                "expense",
                 t.id,
                 t.cycle.month_key if t.cycle else "",
                 t.spent_date.isoformat(),
@@ -135,7 +145,20 @@ def export_csv(db: Session = Depends(get_db)) -> Response:
                 f"{t.amount_paise / 100:.2f}",
                 t.amount_paise,
                 t.note,
-                t.is_sample,
+            ]
+        )
+    for inc in incomes:
+        writer.writerow(
+            [
+                "additional_income",
+                inc.id,
+                inc.cycle.month_key if inc.cycle else "",
+                inc.received_date.isoformat(),
+                inc.pool,
+                inc.source,
+                f"{inc.amount_paise / 100:.2f}",
+                inc.amount_paise,
+                inc.note,
             ]
         )
 
@@ -153,8 +176,14 @@ def export_backup_json(db: Session = Depends(get_db)) -> BackupPayload:
     settings = get_or_create_settings(db)
     cycles = db.scalars(
         select(BudgetCycle)
-        .options(selectinload(BudgetCycle.transactions))
+        .options(
+            selectinload(BudgetCycle.transactions),
+            selectinload(BudgetCycle.incomes),
+        )
         .order_by(BudgetCycle.month_key.asc())
+    ).all()
+    loans = db.scalars(
+        select(LoanRecord).order_by(LoanRecord.lent_date.asc(), LoanRecord.id.asc())
     ).all()
 
     cycles_data = []
@@ -181,14 +210,38 @@ def export_backup_json(db: Session = Depends(get_db)) -> BackupPayload:
                     }
                     for t in sorted(c.transactions, key=lambda x: (x.spent_date, x.id))
                 ],
+                "incomes": [
+                    {
+                        "pool": i.pool,
+                        "source": i.source,
+                        "amount_paise": i.amount_paise,
+                        "received_date": i.received_date.isoformat(),
+                        "note": i.note,
+                    }
+                    for i in sorted(c.incomes, key=lambda x: (x.received_date, x.id))
+                ],
             }
         )
 
+    loans_data = [
+        {
+            "person_name": l.person_name,
+            "principal_paise": l.principal_paise,
+            "repaid_paise": l.repaid_paise,
+            "status": l.status,
+            "lent_date": l.lent_date.isoformat(),
+            "settled_date": l.settled_date.isoformat() if l.settled_date else None,
+            "note": l.note,
+        }
+        for l in loans
+    ]
+
     return BackupPayload(
-        version=1,
+        version=2,
         exported_at=now_ist(),
         settings=serialize_settings(settings),
         cycles=cycles_data,
+        loans=loans_data,
     )
 
 
@@ -209,11 +262,14 @@ def restore_backup_json(
     settings.default_theme = s_in.default_theme
     settings.quick_presets_json = json.dumps([p.model_dump() for p in s_in.quick_presets])
 
+    db.execute(delete(AdditionalIncome))
     db.execute(delete(Transaction))
     db.execute(delete(BudgetCycle))
+    db.execute(delete(LoanRecord))
     db.commit()
 
     restored_txns = 0
+    restored_incomes = 0
     for c_raw in payload.cycles:
         m_key = str(c_raw["month_key"])
         parse_month_key(m_key)
@@ -241,6 +297,42 @@ def restore_backup_json(
             )
             restored_txns += 1
 
+        for i_raw in c_raw.get("incomes", []):
+            db.add(
+                AdditionalIncome(
+                    cycle_id=cycle.id,
+                    pool=str(i_raw["pool"]),
+                    source=str(i_raw.get("source", "Other income")),
+                    amount_paise=int(i_raw["amount_paise"]),
+                    received_date=date.fromisoformat(str(i_raw["received_date"])),
+                    note=str(i_raw.get("note", "")),
+                )
+            )
+            restored_incomes += 1
+
+    restored_loans = 0
+    for l_raw in payload.loans:
+        p_name, p_key = normalize_person_name(str(l_raw["person_name"]))
+        settled_str = l_raw.get("settled_date")
+        db.add(
+            LoanRecord(
+                person_name=p_name,
+                person_key=p_key,
+                principal_paise=int(l_raw["principal_paise"]),
+                repaid_paise=int(l_raw.get("repaid_paise", 0)),
+                status=str(l_raw.get("status", "open")),
+                lent_date=date.fromisoformat(str(l_raw["lent_date"])),
+                settled_date=date.fromisoformat(str(settled_str)) if settled_str else None,
+                note=str(l_raw.get("note", "")),
+            )
+        )
+        restored_loans += 1
+
     db.commit()
     ensure_current_cycle(db)
-    return {"cycles": len(payload.cycles), "transactions": restored_txns}
+    return {
+        "cycles": len(payload.cycles),
+        "transactions": restored_txns,
+        "incomes": restored_incomes,
+        "loans": restored_loans,
+    }

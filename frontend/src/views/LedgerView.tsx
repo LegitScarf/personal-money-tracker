@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/apiClient';
-import { formatInr } from '../lib/format';
+import { formatInr, formatShortDate } from '../lib/format';
 import type {
+  AdditionalIncomeCreate,
+  AdditionalIncomeRead,
   DashboardResponse,
   SettingsRead,
   TransactionCreate,
@@ -9,6 +11,7 @@ import type {
   TransactionUpdate,
 } from '../types/api';
 import { LedgerTable } from '../components/LedgerTable';
+import { MoneyFigure } from '../components/MoneyFigure';
 import { QuickLogBar } from '../components/QuickLogBar';
 
 interface LedgerViewProps {
@@ -24,6 +27,8 @@ interface LedgerViewProps {
     q?: string;
   }) => void;
   onCreateTx: (payload: TransactionCreate) => Promise<void>;
+  onCreateIncome: (payload: AdditionalIncomeCreate) => Promise<void>;
+  onDeleteIncome: (id: number) => Promise<void>;
   onUpdateTx: (id: number, payload: TransactionUpdate) => Promise<void>;
   onDeleteTx: (id: number) => Promise<void>;
   refreshToken: number;
@@ -38,11 +43,14 @@ export function LedgerView({
   searchQuery,
   onChangeFilters,
   onCreateTx,
+  onCreateIncome,
+  onDeleteIncome,
   onUpdateTx,
   onDeleteTx,
   refreshToken,
 }: LedgerViewProps) {
   const [rows, setRows] = useState<TransactionRead[]>([]);
+  const [incomes, setIncomes] = useState<AdditionalIncomeRead[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [scopeAllMonths, setScopeAllMonths] = useState<boolean>(false);
@@ -51,13 +59,21 @@ export function LedgerView({
     setLoading(true);
     setError(null);
     try {
-      const data = await api.listTransactions({
-        month: scopeAllMonths ? 'all' : selectedMonth,
-        pool: poolFilter || undefined,
-        category: categoryFilter || undefined,
-        q: searchQuery || undefined,
-      });
-      setRows(data);
+      const targetMonth = scopeAllMonths ? 'all' : selectedMonth;
+      const [txData, incData] = await Promise.all([
+        api.listTransactions({
+          month: targetMonth,
+          pool: poolFilter || undefined,
+          category: categoryFilter || undefined,
+          q: searchQuery || undefined,
+        }),
+        api.listIncomes({
+          month: targetMonth,
+          pool: poolFilter || undefined,
+        }),
+      ]);
+      setRows(txData);
+      setIncomes(incData);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load ledger.');
     } finally {
@@ -84,6 +100,7 @@ export function LedgerView({
     ...settings.general_categories,
   ];
   const filteredTotalPaise = rows.reduce((sum, r) => sum + r.amount_paise, 0);
+  const filteredIncomePaise = incomes.reduce((sum, i) => sum + i.amount_paise, 0);
 
   return (
     <>
@@ -93,17 +110,77 @@ export function LedgerView({
           cycle={dashboard.cycle}
           todayPulse={dashboard.today}
           onSubmitExpense={onCreateTx}
+          onSubmitIncome={onCreateIncome}
         />
       </section>
+
+      {incomes.length > 0 && (
+        <section className="slate-section" aria-label="Additional income ledger">
+          <div className="section-head-row">
+            <div>
+              <h2 className="chart-title">Additional income entries</h2>
+              <p className="section-label num">
+                {incomes.length} {incomes.length === 1 ? 'addition' : 'additions'} totaling +
+                {formatInr(filteredIncomePaise, true)}
+              </p>
+            </div>
+          </div>
+
+          <div className="table-wrap">
+            <table className="ruled-table">
+              <thead>
+                <tr>
+                  <th>Received date</th>
+                  <th>Added to</th>
+                  <th>Source</th>
+                  <th>Note</th>
+                  <th className="align-right">Amount</th>
+                  <th className="align-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {incomes.map((inc) => (
+                  <tr key={inc.id}>
+                    <td className="num">{formatShortDate(inc.received_date)}</td>
+                    <td>
+                      <span
+                        className={`signal-tag ${
+                          inc.pool === 'general' ? 'signal-tag--open' : ''
+                        }`}
+                      >
+                        {inc.pool === 'food_travel' ? 'Food & travel' : 'Others'}
+                      </span>
+                    </td>
+                    <td>{inc.source}</td>
+                    <td>{inc.note || <span className="section-label">—</span>}</td>
+                    <td className="align-right">
+                      <MoneyFigure paise={inc.amount_paise} showPlusSign />
+                    </td>
+                    <td className="align-right">
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--compact"
+                        onClick={() => void onDeleteIncome(inc.id)}
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <section className="slate-section" aria-label="Filtered transaction ledger">
         <div className="section-head-row">
           <div>
             <h1 className="chart-title">
-              {scopeAllMonths ? 'All months ledger' : `${dashboard.cycle.label} ledger`}
+              {scopeAllMonths ? 'All months expenses' : `${dashboard.cycle.label} expenses`}
             </h1>
             <p className="section-label num">
-              Showing {rows.length} {rows.length === 1 ? 'entry' : 'entries'} totaling{' '}
+              Showing {rows.length} {rows.length === 1 ? 'expense' : 'expenses'} totaling{' '}
               {formatInr(filteredTotalPaise, true)}
             </p>
           </div>
@@ -121,7 +198,7 @@ export function LedgerView({
               >
                 <option value="">All envelopes</option>
                 <option value="food_travel">Food & travel</option>
-                <option value="general">General pool</option>
+                <option value="general">Others / General</option>
               </select>
             </div>
 
@@ -173,7 +250,7 @@ export function LedgerView({
           settings={settings}
           loading={loading}
           error={error}
-          emptyMessage="No transactions match the current filter."
+          emptyMessage="No expenses match the current filter."
           onRetry={() => void fetchLedger()}
           onUpdate={onUpdateTx}
           onDelete={onDeleteTx}

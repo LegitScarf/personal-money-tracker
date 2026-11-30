@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import FRONTEND_DIST_DIR, today_ist
 from .database import ensure_db_bootstrapped
-from .routers import auth, cycles, dashboard, settings, transactions
+from .routers import auth, cycles, dashboard, incomes, loans, settings, transactions
 from .security import require_auth
 
 
@@ -21,7 +21,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="Personal Money Tracker API",
-    version="1.1.0",
+    version="1.2.0",
     lifespan=lifespan,
 )
 
@@ -42,6 +42,8 @@ protected = [Depends(require_auth)]
 app.include_router(auth.router)
 app.include_router(dashboard.router, dependencies=protected)
 app.include_router(transactions.router, dependencies=protected)
+app.include_router(incomes.router, dependencies=protected)
+app.include_router(loans.router, dependencies=protected)
 app.include_router(cycles.router, dependencies=protected)
 app.include_router(settings.router, dependencies=protected)
 

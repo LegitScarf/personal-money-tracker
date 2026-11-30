@@ -4,8 +4,11 @@ import { TopBar } from './components/TopBar';
 import { api } from './lib/apiClient';
 import { formatInr } from './lib/format';
 import type {
+  AdditionalIncomeCreate,
+  AdditionalIncomeRead,
   AppTab,
   DashboardResponse,
+  LoanRead,
   SettingsRead,
   ThemeType,
   TransactionCreate,
@@ -14,8 +17,14 @@ import type {
 } from './types/api';
 import { HistoryView } from './views/HistoryView';
 import { LedgerView } from './views/LedgerView';
+import { LendingView } from './views/LendingView';
 import { OverviewView } from './views/OverviewView';
 import { SettingsView } from './views/SettingsView';
+
+type UndoItem =
+  | { kind: 'expense'; data: TransactionRead }
+  | { kind: 'income'; data: AdditionalIncomeRead }
+  | { kind: 'loan'; data: LoanRead };
 
 function readUrlState(): {
   tab: AppTab;
@@ -27,7 +36,10 @@ function readUrlState(): {
   const sp = new URLSearchParams(window.location.search);
   const rawTab = sp.get('tab');
   const tab: AppTab =
-    rawTab === 'ledger' || rawTab === 'history' || rawTab === 'settings'
+    rawTab === 'ledger' ||
+    rawTab === 'lending' ||
+    rawTab === 'history' ||
+    rawTab === 'settings'
       ? rawTab
       : 'overview';
   return {
@@ -57,7 +69,7 @@ export function App() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState<number>(0);
-  const [deletedUndo, setDeletedUndo] = useState<TransactionRead | null>(null);
+  const [undoItem, setUndoItem] = useState<UndoItem | null>(null);
 
   useEffect(() => {
     const sp = new URLSearchParams();
@@ -132,7 +144,8 @@ export function App() {
           return settingsData;
         });
         setDashboard(dashData);
-        if (!targetMonth) {
+        const validMonths = dashData.available_cycles.map((c) => c.month_key);
+        if (!targetMonth || !validMonths.includes(targetMonth)) {
           setSelectedMonth(dashData.cycle.month_key);
         }
       } catch (err) {
@@ -156,8 +169,20 @@ export function App() {
   }
 
   async function handleCreateTx(payload: TransactionCreate) {
-    setDeletedUndo(null);
+    setUndoItem(null);
     await api.createTransaction(payload);
+    await refreshAll();
+  }
+
+  async function handleCreateIncome(payload: AdditionalIncomeCreate) {
+    setUndoItem(null);
+    await api.createIncome(payload);
+    await refreshAll();
+  }
+
+  async function handleDeleteIncome(id: number) {
+    const removed = await api.deleteIncome(id);
+    setUndoItem({ kind: 'income', data: removed });
     await refreshAll();
   }
 
@@ -168,22 +193,56 @@ export function App() {
 
   async function handleDeleteTx(id: number) {
     const removed = await api.deleteTransaction(id);
-    setDeletedUndo(removed);
+    setUndoItem({ kind: 'expense', data: removed });
     await refreshAll();
   }
 
-  async function handleUndoDelete() {
-    if (!deletedUndo) return;
-    const snapshot = deletedUndo;
-    setDeletedUndo(null);
-    await api.createTransaction({
-      pool: snapshot.pool,
-      category: snapshot.category,
-      amount_paise: snapshot.amount_paise,
-      spent_date: snapshot.spent_date,
-      note: snapshot.note,
-      cycle_id: snapshot.cycle_id,
-    });
+  async function handleDeleteLoanWithUndo(id: number) {
+    const removed = await api.deleteLoan(id);
+    setUndoItem({ kind: 'loan', data: removed });
+    await refreshAll();
+  }
+
+  async function handleUndo() {
+    if (!undoItem) return;
+    const current = undoItem;
+    setUndoItem(null);
+
+    if (current.kind === 'expense') {
+      const s = current.data;
+      await api.createTransaction({
+        pool: s.pool,
+        category: s.category,
+        amount_paise: s.amount_paise,
+        spent_date: s.spent_date,
+        note: s.note,
+        cycle_id: s.cycle_id,
+      });
+    } else if (current.kind === 'income') {
+      const inc = current.data;
+      await api.createIncome({
+        pool: inc.pool,
+        source: inc.source,
+        amount_paise: inc.amount_paise,
+        received_date: inc.received_date,
+        note: inc.note,
+        cycle_id: inc.cycle_id,
+      });
+    } else {
+      const l = current.data;
+      const recreated = await api.createLoan({
+        person_name: l.person_name,
+        principal_paise: l.principal_paise,
+        lent_date: l.lent_date,
+        note: l.note,
+      });
+      if (l.repaid_paise > 0) {
+        await api.repayLoan(recreated.id, {
+          amount_paise: l.repaid_paise,
+          settled_date: l.settled_date ?? undefined,
+        });
+      }
+    }
     await refreshAll();
   }
 
@@ -224,6 +283,19 @@ export function App() {
     );
   }
 
+  let undoLabel = '';
+  let undoAmount = 0;
+  if (undoItem?.kind === 'expense') {
+    undoLabel = undoItem.data.category;
+    undoAmount = undoItem.data.amount_paise;
+  } else if (undoItem?.kind === 'income') {
+    undoLabel = `income (${undoItem.data.source})`;
+    undoAmount = undoItem.data.amount_paise;
+  } else if (undoItem?.kind === 'loan') {
+    undoLabel = `loan for ${undoItem.data.person_name}`;
+    undoAmount = undoItem.data.principal_paise;
+  }
+
   return (
     <div className="app-shell">
       <TopBar
@@ -242,24 +314,24 @@ export function App() {
       />
 
       <main className="container">
-        {deletedUndo && (
+        {undoItem && (
           <div className="undo-banner" role="status">
             <span>
-              Removed <strong>{deletedUndo.category}</strong> (
-              <span className="num">{formatInr(deletedUndo.amount_paise)}</span>)
+              Removed <strong>{undoLabel}</strong> (
+              <span className="num">{formatInr(undoAmount)}</span>)
             </span>
             <div className="row-actions">
               <button
                 type="button"
                 className="btn btn--compact"
-                onClick={() => void handleUndoDelete()}
+                onClick={() => void handleUndo()}
               >
                 Undo delete
               </button>
               <button
                 type="button"
                 className="btn btn--ghost btn--compact"
-                onClick={() => setDeletedUndo(null)}
+                onClick={() => setUndoItem(null)}
               >
                 Dismiss
               </button>
@@ -275,6 +347,8 @@ export function App() {
             error={error}
             onRetry={() => void loadCoreState()}
             onCreateTx={handleCreateTx}
+            onCreateIncome={handleCreateIncome}
+            onDeleteIncome={handleDeleteIncome}
             onUpdateTx={handleUpdateTx}
             onDeleteTx={handleDeleteTx}
             onNavigateTab={setActiveTab}
@@ -299,8 +373,18 @@ export function App() {
               if (next.q !== undefined) setSearchQuery(next.q);
             }}
             onCreateTx={handleCreateTx}
+            onCreateIncome={handleCreateIncome}
+            onDeleteIncome={handleDeleteIncome}
             onUpdateTx={handleUpdateTx}
             onDeleteTx={handleDeleteTx}
+            refreshToken={refreshToken}
+          />
+        )}
+
+        {activeTab === 'lending' && (
+          <LendingView
+            onDeleteLoanWithUndo={handleDeleteLoanWithUndo}
+            onDataChanged={refreshAll}
             refreshToken={refreshToken}
           />
         )}
@@ -312,7 +396,11 @@ export function App() {
               setActiveTab('overview');
               void loadCoreState(monthKey);
             }}
-            onDataChanged={refreshAll}
+            onDataChanged={async () => {
+              setSelectedMonth('');
+              await loadCoreState('');
+              setRefreshToken((n) => n + 1);
+            }}
             refreshToken={refreshToken}
           />
         )}

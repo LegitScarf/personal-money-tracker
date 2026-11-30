@@ -11,10 +11,11 @@ from ..config import (
     DEFAULT_QUICK_PRESETS,
     FOOD_TRAVEL_CATEGORIES,
     GENERAL_CATEGORIES,
+    INCOME_SOURCES,
     today_ist,
 )
-from ..models import BudgetCycle, Transaction, UserSettings
-from ..schemas import QuickPreset, SettingsRead, TransactionRead
+from ..models import AdditionalIncome, BudgetCycle, LoanRecord, Transaction, UserSettings
+from ..schemas import AdditionalIncomeRead, LoanRead, QuickPreset, SettingsRead, TransactionRead
 
 MONTH_NAMES = [
     "",
@@ -31,6 +32,11 @@ MONTH_NAMES = [
     "November",
     "December",
 ]
+
+
+def normalize_person_name(raw_name: str) -> tuple[str, str]:
+    cleaned = " ".join(raw_name.strip().split())
+    return cleaned, cleaned.casefold()
 
 
 def parse_month_key(month_key: str) -> tuple[int, int]:
@@ -80,6 +86,7 @@ def serialize_settings(settings: UserSettings) -> SettingsRead:
         quick_presets=presets,
         food_travel_categories=FOOD_TRAVEL_CATEGORIES,
         general_categories=GENERAL_CATEGORIES,
+        income_sources=INCOME_SOURCES,
     )
 
 
@@ -91,7 +98,10 @@ def get_or_create_cycle_for_month(
 ) -> BudgetCycle:
     stmt = (
         select(BudgetCycle)
-        .options(selectinload(BudgetCycle.transactions))
+        .options(
+            selectinload(BudgetCycle.transactions),
+            selectinload(BudgetCycle.incomes),
+        )
         .where(BudgetCycle.month_key == month_key)
     )
     cycle = db.scalars(stmt).first()
@@ -122,8 +132,7 @@ def get_or_create_cycle_for_month(
     )
     db.add(cycle)
     db.commit()
-    db.refresh(cycle)
-    return cycle
+    return db.scalars(stmt).one()
 
 
 def ensure_current_cycle(db: Session) -> BudgetCycle:
@@ -141,6 +150,23 @@ def ensure_current_cycle(db: Session) -> BudgetCycle:
         old_c.status = "closed"
     if older_active:
         db.commit()
+
+    # If an active cycle already exists for the current or upcoming salary month (e.g. 2026-12
+    # opened on Nov 30 after salary credit), return it without recreating a deleted closing cycle.
+    existing_active = db.scalars(
+        select(BudgetCycle)
+        .options(
+            selectinload(BudgetCycle.transactions),
+            selectinload(BudgetCycle.incomes),
+        )
+        .where(
+            BudgetCycle.month_key >= current_key,
+            BudgetCycle.status == "active",
+        )
+        .order_by(BudgetCycle.month_key.desc())
+    ).first()
+    if existing_active is not None:
+        return existing_active
 
     return get_or_create_cycle_for_month(db, current_key, settings=settings)
 
@@ -161,12 +187,39 @@ def serialize_transaction(txn: Transaction, month_key: str | None = None) -> Tra
     )
 
 
+def serialize_income(inc: AdditionalIncome, month_key: str | None = None) -> AdditionalIncomeRead:
+    resolved_key = month_key or (inc.cycle.month_key if inc.cycle else format_month_key(inc.received_date))
+    return AdditionalIncomeRead(
+        id=inc.id,
+        cycle_id=inc.cycle_id,
+        month_key=resolved_key,
+        pool=inc.pool,  # type: ignore[arg-type]
+        source=inc.source,
+        amount_paise=inc.amount_paise,
+        received_date=inc.received_date,
+        note=inc.note,
+        created_at=inc.created_at,
+    )
+
+
+def serialize_loan(loan: LoanRecord) -> LoanRead:
+    outstanding = max(0, loan.principal_paise - loan.repaid_paise)
+    return LoanRead(
+        id=loan.id,
+        person_name=loan.person_name,
+        person_key=loan.person_key,
+        principal_paise=loan.principal_paise,
+        repaid_paise=loan.repaid_paise,
+        outstanding_paise=outstanding,
+        status=loan.status,  # type: ignore[arg-type]
+        lent_date=loan.lent_date,
+        settled_date=loan.settled_date,
+        note=loan.note,
+        created_at=loan.created_at,
+    )
+
+
 def seed_sample_multi_month_data(db: Session) -> int:
-    """
-    Create reversible 3-month sample ledger (Sep, Oct, and partial Nov relative to today_ist)
-    explicitly marked `is_sample=True` so Hallmark honesty (Gate 46a) is respected and
-    can be cleared in 1 click without touching real user entries.
-    """
     settings = get_or_create_settings(db)
     today = today_ist()
 
@@ -175,7 +228,6 @@ def seed_sample_multi_month_data(db: Session) -> int:
         return total // 12, (total % 12) + 1
 
     created_count = 0
-    # Two previous closed months + first days of current month
     m2_y, m2_m = shift_month(today.year, today.month, -2)
     m1_y, m1_m = shift_month(today.year, today.month, -1)
 

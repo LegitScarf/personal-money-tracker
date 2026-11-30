@@ -20,6 +20,7 @@ export function HistoryView({
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<boolean>(false);
+  const [confirmDeleteMonth, setConfirmDeleteMonth] = useState<string | null>(null);
 
   async function loadHistory() {
     setLoading(true);
@@ -45,6 +46,18 @@ export function HistoryView({
       await onDataChanged();
       await loadHistory();
       onInspectMonth(next.month_key);
+    } finally {
+      setBusyAction(false);
+    }
+  }
+
+  async function handlePurgeMonth(monthKey: string, transactionsOnly: boolean) {
+    setBusyAction(true);
+    try {
+      await api.deleteCycle(monthKey, transactionsOnly);
+      setConfirmDeleteMonth(null);
+      await onDataChanged();
+      await loadHistory();
     } finally {
       setBusyAction(false);
     }
@@ -140,7 +153,11 @@ export function HistoryView({
             <span className="ruled-tally__value">
               <MoneyFigure paise={history.all_time_net_pool_paise} />
             </span>
-            <span className="ruled-tally__sub">All tracked months</span>
+            <span className="ruled-tally__sub num">
+              {history.all_time_additional_income_paise > 0
+                ? `Includes +${formatInr(history.all_time_additional_income_paise)} extra income`
+                : 'All tracked months'}
+            </span>
           </div>
 
           <div className="ruled-tally__item">
@@ -148,7 +165,7 @@ export function HistoryView({
             <span className="ruled-tally__value">
               <MoneyFigure paise={history.all_time_spent_paise} />
             </span>
-            <span className="ruled-tally__sub">Food, travel & general</span>
+            <span className="ruled-tally__sub">Food, travel & others</span>
           </div>
 
           <div className="ruled-tally__item">
@@ -184,61 +201,105 @@ export function HistoryView({
                 <th>Cycle</th>
                 <th>Status</th>
                 <th className="align-right">Food & travel</th>
-                <th className="align-right">General pool</th>
+                <th className="align-right">Others pool</th>
                 <th className="align-right">Total spent</th>
                 <th className="align-right">Net saved</th>
                 <th className="align-right">Saved %</th>
-                <th className="align-right">Inspect</th>
+                <th className="align-right">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {history.cycles.map((c) => (
-                <tr key={c.id}>
-                  <td>
-                    <strong>{c.label}</strong>{' '}
-                    <span className="topbar__subtitle num">({c.nominal_days}d base)</span>
-                  </td>
-                  <td>
-                    <span
-                      className={`signal-tag ${
-                        c.status === 'closed' ? 'signal-tag--open' : ''
-                      }`}
-                    >
-                      {c.status === 'active' ? 'Active' : 'Closed'}
-                    </span>
-                  </td>
-                  <td className="align-right num">
-                    {formatInr(c.food_travel_spent_paise)} /{' '}
-                    <span className="topbar__subtitle">
-                      {formatInr(c.food_travel_budget_paise)}
-                    </span>
-                  </td>
-                  <td className="align-right num">
-                    {formatInr(c.general_spent_paise)} /{' '}
-                    <span className="topbar__subtitle">
-                      {formatInr(c.general_budget_paise)}
-                    </span>
-                  </td>
-                  <td className="align-right">
-                    <MoneyFigure paise={c.total_spent_paise} />
-                  </td>
-                  <td className="align-right">
-                    <MoneyFigure paise={c.net_saved_paise} />
-                  </td>
-                  <td className="align-right num">
-                    {formatBpsPercent(c.savings_rate_bps)}
-                  </td>
-                  <td className="align-right">
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--compact"
-                      onClick={() => onInspectMonth(c.month_key)}
-                    >
-                      Open cycle
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {history.cycles.map((c) => {
+                const isConfirming = confirmDeleteMonth === c.month_key;
+                return (
+                  <tr key={c.id}>
+                    <td>
+                      <strong>{c.label}</strong>{' '}
+                      {c.total_additional_income_paise > 0 && (
+                        <span className="topbar__subtitle num">
+                          (+{formatInr(c.total_additional_income_paise)} added)
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <span
+                        className={`signal-tag ${
+                          c.status === 'closed' ? 'signal-tag--open' : ''
+                        }`}
+                      >
+                        {c.status === 'active' ? 'Active' : 'Closed'}
+                      </span>
+                    </td>
+                    <td className="align-right num">
+                      {formatInr(c.food_travel_spent_paise)} /{' '}
+                      <span className="topbar__subtitle">
+                        {formatInr(c.food_travel_budget_paise)}
+                      </span>
+                    </td>
+                    <td className="align-right num">
+                      {formatInr(c.general_spent_paise)} /{' '}
+                      <span className="topbar__subtitle">
+                        {formatInr(c.general_budget_paise)}
+                      </span>
+                    </td>
+                    <td className="align-right">
+                      <MoneyFigure paise={c.total_spent_paise} />
+                    </td>
+                    <td className="align-right">
+                      <MoneyFigure paise={c.net_saved_paise} />
+                    </td>
+                    <td className="align-right num">
+                      {formatBpsPercent(c.savings_rate_bps)}
+                    </td>
+                    <td className="align-right">
+                      {isConfirming ? (
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="btn btn--compact is-error"
+                            disabled={busyAction}
+                            onClick={() => void handlePurgeMonth(c.month_key, false)}
+                          >
+                            Delete cycle
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--compact"
+                            disabled={busyAction}
+                            onClick={() => void handlePurgeMonth(c.month_key, true)}
+                          >
+                            Clear records only
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--compact"
+                            onClick={() => setConfirmDeleteMonth(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--compact"
+                            onClick={() => onInspectMonth(c.month_key)}
+                          >
+                            Open
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--compact"
+                            onClick={() => setConfirmDeleteMonth(c.month_key)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

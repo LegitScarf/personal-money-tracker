@@ -9,6 +9,7 @@ PoolType = Literal["food_travel", "general"]
 ThemeType = Literal["dusk", "almanac"]
 CycleStatus = Literal["active", "closed"]
 DayStatus = Literal["past", "today", "future"]
+LoanStatus = Literal["open", "settled"]
 
 
 class QuickPreset(BaseModel):
@@ -28,6 +29,7 @@ class SettingsRead(BaseModel):
     quick_presets: list[QuickPreset]
     food_travel_categories: list[str]
     general_categories: list[str]
+    income_sources: list[str]
 
 
 class SettingsUpdate(BaseModel):
@@ -73,6 +75,95 @@ class TransactionRead(BaseModel):
     created_at: datetime
 
 
+class AdditionalIncomeCreate(BaseModel):
+    pool: PoolType = "food_travel"
+    source: str = Field(min_length=1, max_length=48)
+    amount_paise: int = Field(gt=0, le=100_000_000)
+    received_date: date | None = None
+    note: str = Field(default="", max_length=200)
+    cycle_id: int | None = None
+    assign_to_next_cycle: bool = False
+
+
+class AdditionalIncomeUpdate(BaseModel):
+    pool: PoolType | None = None
+    source: str | None = Field(default=None, min_length=1, max_length=48)
+    amount_paise: int | None = Field(default=None, gt=0, le=100_000_000)
+    received_date: date | None = None
+    note: str | None = Field(default=None, max_length=200)
+    cycle_id: int | None = None
+
+
+class AdditionalIncomeRead(BaseModel):
+    id: int
+    cycle_id: int
+    month_key: str
+    pool: PoolType
+    source: str
+    amount_paise: int
+    received_date: date
+    note: str
+    created_at: datetime
+
+
+class LoanCreate(BaseModel):
+    person_name: str = Field(min_length=1, max_length=64)
+    principal_paise: int = Field(gt=0, le=100_000_000)
+    lent_date: date | None = None
+    note: str = Field(default="", max_length=200)
+
+
+class LoanUpdate(BaseModel):
+    person_name: str | None = Field(default=None, min_length=1, max_length=64)
+    principal_paise: int | None = Field(default=None, gt=0, le=100_000_000)
+    repaid_paise: int | None = Field(default=None, ge=0, le=100_000_000)
+    lent_date: date | None = None
+    note: str | None = Field(default=None, max_length=200)
+    status: LoanStatus | None = None
+
+
+class LoanRepayRequest(BaseModel):
+    amount_paise: int | None = Field(default=None, gt=0, le=100_000_000)
+    settle_in_full: bool = False
+    settled_date: date | None = None
+
+
+class LoanRead(BaseModel):
+    id: int
+    person_name: str
+    person_key: str
+    principal_paise: int
+    repaid_paise: int
+    outstanding_paise: int
+    status: LoanStatus
+    lent_date: date
+    settled_date: date | None
+    note: str
+    created_at: datetime
+
+
+class PersonDebtSummary(BaseModel):
+    person_key: str
+    person_name: str
+    open_count: int
+    total_principal_paise: int
+    total_repaid_paise: int
+    outstanding_paise: int
+    last_lent_date: date
+    items: list[LoanRead]
+
+
+class LendingOverviewResponse(BaseModel):
+    total_outstanding_paise: int
+    open_people_count: int
+    open_loans_count: int
+    total_collected_paise: int
+    total_principal_lent_paise: int
+    people: list[PersonDebtSummary]
+    settled_loans: list[LoanRead]
+    known_people: list[str]
+
+
 class DailyPoint(BaseModel):
     day_index: int
     date: date
@@ -104,6 +195,12 @@ class CycleSummary(BaseModel):
     nominal_days: int
     status: CycleStatus
     is_sample: bool
+    base_net_pool_paise: int
+    base_food_travel_budget_paise: int
+    base_general_budget_paise: int
+    food_travel_income_paise: int
+    general_income_paise: int
+    total_additional_income_paise: int
     net_pool_paise: int
     food_travel_budget_paise: int
     general_budget_paise: int
@@ -120,6 +217,7 @@ class CycleSummary(BaseModel):
     net_saved_paise: int
     savings_rate_bps: int
     transaction_count: int
+    income_count: int
 
 
 class TodayPulse(BaseModel):
@@ -148,12 +246,16 @@ class DashboardResponse(BaseModel):
     daily_strip: list[DailyPoint]
     category_breakdown: list[CategoryBreakdownItem]
     recent_transactions: list[TransactionRead]
+    recent_incomes: list[AdditionalIncomeRead]
+    open_loans_paise: int
+    open_loans_people_count: int
     available_cycles: list[CycleSummary]
 
 
 class HistoryResponse(BaseModel):
     cycles: list[CycleSummary]
     all_time_net_pool_paise: int
+    all_time_additional_income_paise: int
     all_time_spent_paise: int
     all_time_saved_paise: int
     all_time_food_travel_saved_paise: int
@@ -162,7 +264,8 @@ class HistoryResponse(BaseModel):
 
 
 class BackupPayload(BaseModel):
-    version: int = 1
+    version: int = 2
     exported_at: datetime
     settings: SettingsRead
     cycles: list[dict]
+    loans: list[dict] = Field(default_factory=list)

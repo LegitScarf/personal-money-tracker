@@ -47,7 +47,7 @@ export function PoolSplitBar({ cycle }: PoolSplitBarProps) {
       x: cursor,
       w: Math.min(genWidth, widthSvg - cursor),
       fill: 'var(--chart-accent-step)',
-      label: `General pool spent ${formatInr(cycle.general_spent_paise)}`,
+      label: `Others / General pool spent ${formatInr(cycle.general_spent_paise)}`,
     });
     cursor += genWidth + gap;
   }
@@ -68,7 +68,17 @@ export function PoolSplitBar({ cycle }: PoolSplitBarProps) {
     <div className="chart-block">
       <div className="chart-header">
         <div>
-          <h2 className="chart-title">Monthly ₹10,000 allocation</h2>
+          <h2 className="chart-title">
+            Monthly {formatInr(cycle.net_pool_paise)} allocation
+          </h2>
+          {cycle.total_additional_income_paise > 0 && (
+            <p className="section-label num">
+              Base {formatInr(cycle.base_net_pool_paise)} +{' '}
+              {formatInr(cycle.total_additional_income_paise)} additional income (
+              {formatInr(cycle.food_travel_income_paise)} food/travel,{' '}
+              {formatInr(cycle.general_income_paise)} others)
+            </p>
+          )}
         </div>
         <div className="chart-legend">
           <span className="legend-item">
@@ -79,7 +89,7 @@ export function PoolSplitBar({ cycle }: PoolSplitBarProps) {
           </span>
           <span className="legend-item">
             <span className="legend-swatch legend-swatch--step" />
-            <span>General pool:</span>
+            <span>Others pool:</span>
             <strong className="num">{formatInr(cycle.general_spent_paise)}</strong>
             <span>of {formatInr(cycle.general_budget_paise)}</span>
           </span>
@@ -102,7 +112,7 @@ export function PoolSplitBar({ cycle }: PoolSplitBarProps) {
           role="img"
           aria-label={`Monthly pool breakdown: Food and travel ${formatInr(
             cycle.food_travel_spent_paise
-          )}, General ${formatInr(cycle.general_spent_paise)}, Net saved ${formatInr(
+          )}, Others ${formatInr(cycle.general_spent_paise)}, Net saved ${formatInr(
             cycle.net_saved_paise
           )}`}
         >

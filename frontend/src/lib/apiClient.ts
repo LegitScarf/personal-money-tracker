@@ -1,8 +1,16 @@
 import type {
+  AdditionalIncomeCreate,
+  AdditionalIncomeRead,
+  AdditionalIncomeUpdate,
   AuthStatusResponse,
   CycleSummary,
   DashboardResponse,
   HistoryResponse,
+  LendingOverviewResponse,
+  LoanCreate,
+  LoanRead,
+  LoanRepayRequest,
+  LoanUpdate,
   SettingsRead,
   SettingsUpdate,
   TransactionCreate,
@@ -97,6 +105,72 @@ export const api = {
     });
   },
 
+  listIncomes(params: { month?: string; pool?: string }): Promise<AdditionalIncomeRead[]> {
+    const sp = new URLSearchParams();
+    if (params.month) sp.set('month', params.month);
+    if (params.pool) sp.set('pool', params.pool);
+    const qs = sp.toString();
+    return requestJson<AdditionalIncomeRead[]>(`/api/incomes${qs ? `?${qs}` : ''}`);
+  },
+
+  createIncome(payload: AdditionalIncomeCreate): Promise<AdditionalIncomeRead> {
+    return requestJson<AdditionalIncomeRead>('/api/incomes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateIncome(id: number, payload: AdditionalIncomeUpdate): Promise<AdditionalIncomeRead> {
+    return requestJson<AdditionalIncomeRead>(`/api/incomes/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteIncome(id: number): Promise<AdditionalIncomeRead> {
+    return requestJson<AdditionalIncomeRead>(`/api/incomes/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getLendingOverview(): Promise<LendingOverviewResponse> {
+    return requestJson<LendingOverviewResponse>('/api/loans');
+  },
+
+  createLoan(payload: LoanCreate): Promise<LoanRead> {
+    return requestJson<LoanRead>('/api/loans', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  repayLoan(id: number, payload: LoanRepayRequest): Promise<LoanRead> {
+    return requestJson<LoanRead>(`/api/loans/${id}/repay`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  settleAllForPerson(personKey: string): Promise<{ settled_count: number; settled_paise: number }> {
+    return requestJson<{ settled_count: number; settled_paise: number }>(
+      `/api/loans/person/${encodeURIComponent(personKey)}/settle-all`,
+      { method: 'POST' }
+    );
+  },
+
+  updateLoan(id: number, payload: LoanUpdate): Promise<LoanRead> {
+    return requestJson<LoanRead>(`/api/loans/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteLoan(id: number): Promise<LoanRead> {
+    return requestJson<LoanRead>(`/api/loans/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
   getHistory(): Promise<HistoryResponse> {
     return requestJson<HistoryResponse>('/api/cycles/history');
   },
@@ -105,6 +179,16 @@ export const api = {
     const qs = month ? `?month=${encodeURIComponent(month)}` : '';
     return requestJson<CycleSummary>(`/api/cycles/start-next${qs}`, {
       method: 'POST',
+    });
+  },
+
+  deleteCycle(
+    monthKey: string,
+    transactionsOnly = false
+  ): Promise<{ month_key: string; deleted_cycle: boolean; deleted_records: number }> {
+    const qs = transactionsOnly ? '?transactions_only=true' : '';
+    return requestJson(`/api/cycles/${encodeURIComponent(monthKey)}${qs}`, {
+      method: 'DELETE',
     });
   },
 
@@ -131,8 +215,13 @@ export const api = {
     });
   },
 
-  restoreBackup(backupJson: unknown): Promise<{ cycles: number; transactions: number }> {
-    return requestJson<{ cycles: number; transactions: number }>('/api/settings/restore', {
+  restoreBackup(backupJson: unknown): Promise<{
+    cycles: number;
+    transactions: number;
+    incomes?: number;
+    loans?: number;
+  }> {
+    return requestJson('/api/settings/restore', {
       method: 'POST',
       body: JSON.stringify(backupJson),
     });

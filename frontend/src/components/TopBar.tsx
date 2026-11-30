@@ -15,6 +15,7 @@ interface TopBarProps {
 const TABS: { id: AppTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'ledger', label: 'Ledger' },
+  { id: 'lending', label: 'Lending' },
   { id: 'history', label: 'History' },
   { id: 'settings', label: 'Settings' },
 ];
@@ -30,7 +31,8 @@ export function TopBar({
   lockEnabled = false,
   onLock,
 }: TopBarProps) {
-  const showCyclePicker = (activeTab === 'overview' || activeTab === 'ledger') && availableCycles.length > 0;
+  const showCyclePicker =
+    (activeTab === 'overview' || activeTab === 'ledger') && availableCycles.length > 0;
 
   return (
     <header className="topbar">
@@ -46,7 +48,7 @@ export function TopBar({
           >
             Salary Ledger
           </a>
-          <span className="topbar__subtitle">₹10,000 monthly pool</span>
+          <span className="topbar__subtitle">Monthly pool & receivables</span>
         </div>
 
         <nav className="topbar__nav" aria-label="Primary sections">

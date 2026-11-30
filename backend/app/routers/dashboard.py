@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..config import today_ist
 from ..database import get_db
-from ..models import BudgetCycle
+from ..models import BudgetCycle, LoanRecord
 from ..schemas import DashboardResponse
 from ..services.allowance import (
     build_category_breakdown,
@@ -17,6 +17,7 @@ from ..services.cycles import (
     ensure_current_cycle,
     get_or_create_cycle_for_month,
     parse_month_key,
+    serialize_income,
     serialize_transaction,
 )
 
@@ -42,23 +43,39 @@ def get_dashboard(
 
     stmt_target = (
         select(BudgetCycle)
-        .options(selectinload(BudgetCycle.transactions))
+        .options(
+            selectinload(BudgetCycle.transactions),
+            selectinload(BudgetCycle.incomes),
+        )
         .where(BudgetCycle.id == target_cycle.id)
     )
     cycle = db.scalars(stmt_target).one()
     txns = list(cycle.transactions)
+    incomes = list(cycle.incomes)
 
-    summary = build_cycle_summary(cycle, txns)
-    daily_strip, today_pulse = build_daily_strip_and_today(cycle, txns, today)
+    summary = build_cycle_summary(cycle, txns, incomes)
+    daily_strip, today_pulse = build_daily_strip_and_today(cycle, txns, today, incomes)
     breakdown = build_category_breakdown(txns)
     recent_txns = [serialize_transaction(t, cycle.month_key) for t in txns[:8]]
+    recent_incomes = [serialize_income(i, cycle.month_key) for i in incomes[:8]]
+
+    open_loans = db.scalars(
+        select(LoanRecord).where(LoanRecord.status == "open")
+    ).all()
+    open_loans_paise = sum(max(0, l.principal_paise - l.repaid_paise) for l in open_loans)
+    open_people_count = len({l.person_key for l in open_loans if l.principal_paise > l.repaid_paise})
 
     all_cycles = db.scalars(
         select(BudgetCycle)
-        .options(selectinload(BudgetCycle.transactions))
+        .options(
+            selectinload(BudgetCycle.transactions),
+            selectinload(BudgetCycle.incomes),
+        )
         .order_by(BudgetCycle.month_key.desc())
     ).all()
-    available_summaries = [build_cycle_summary(c, list(c.transactions)) for c in all_cycles]
+    available_summaries = [
+        build_cycle_summary(c, list(c.transactions), list(c.incomes)) for c in all_cycles
+    ]
 
     return DashboardResponse(
         today_ist=today,
@@ -67,5 +84,8 @@ def get_dashboard(
         daily_strip=daily_strip,
         category_breakdown=breakdown,
         recent_transactions=recent_txns,
+        recent_incomes=recent_incomes,
+        open_loans_paise=open_loans_paise,
+        open_loans_people_count=open_people_count,
         available_cycles=available_summaries,
     )

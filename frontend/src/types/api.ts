@@ -2,7 +2,8 @@ export type PoolType = 'food_travel' | 'general';
 export type ThemeType = 'dusk' | 'almanac';
 export type CycleStatus = 'active' | 'closed';
 export type DayStatus = 'past' | 'today' | 'future';
-export type AppTab = 'overview' | 'ledger' | 'history' | 'settings';
+export type LoanStatus = 'open' | 'settled';
+export type AppTab = 'overview' | 'ledger' | 'lending' | 'history' | 'settings';
 
 export interface AuthStatusResponse {
   lock_enabled: boolean;
@@ -26,6 +27,7 @@ export interface SettingsRead {
   quick_presets: QuickPreset[];
   food_travel_categories: string[];
   general_categories: string[];
+  income_sources: string[];
 }
 
 export interface SettingsUpdate {
@@ -71,6 +73,95 @@ export interface TransactionRead {
   created_at: string;
 }
 
+export interface AdditionalIncomeCreate {
+  pool: PoolType;
+  source: string;
+  amount_paise: number;
+  received_date?: string;
+  note?: string;
+  cycle_id?: number;
+  assign_to_next_cycle?: boolean;
+}
+
+export interface AdditionalIncomeUpdate {
+  pool?: PoolType;
+  source?: string;
+  amount_paise?: number;
+  received_date?: string;
+  note?: string;
+  cycle_id?: number;
+}
+
+export interface AdditionalIncomeRead {
+  id: number;
+  cycle_id: number;
+  month_key: string;
+  pool: PoolType;
+  source: string;
+  amount_paise: number;
+  received_date: string;
+  note: string;
+  created_at: string;
+}
+
+export interface LoanCreate {
+  person_name: string;
+  principal_paise: number;
+  lent_date?: string;
+  note?: string;
+}
+
+export interface LoanUpdate {
+  person_name?: string;
+  principal_paise?: number;
+  repaid_paise?: number;
+  lent_date?: string;
+  note?: string;
+  status?: LoanStatus;
+}
+
+export interface LoanRepayRequest {
+  amount_paise?: number;
+  settle_in_full?: boolean;
+  settled_date?: string;
+}
+
+export interface LoanRead {
+  id: number;
+  person_name: string;
+  person_key: string;
+  principal_paise: number;
+  repaid_paise: number;
+  outstanding_paise: number;
+  status: LoanStatus;
+  lent_date: string;
+  settled_date: string | null;
+  note: string;
+  created_at: string;
+}
+
+export interface PersonDebtSummary {
+  person_key: string;
+  person_name: string;
+  open_count: number;
+  total_principal_paise: number;
+  total_repaid_paise: number;
+  outstanding_paise: number;
+  last_lent_date: string;
+  items: LoanRead[];
+}
+
+export interface LendingOverviewResponse {
+  total_outstanding_paise: number;
+  open_people_count: number;
+  open_loans_count: number;
+  total_collected_paise: number;
+  total_principal_lent_paise: number;
+  people: PersonDebtSummary[];
+  settled_loans: LoanRead[];
+  known_people: string[];
+}
+
 export interface DailyPoint {
   day_index: number;
   date: string;
@@ -102,6 +193,12 @@ export interface CycleSummary {
   nominal_days: number;
   status: CycleStatus;
   is_sample: boolean;
+  base_net_pool_paise: number;
+  base_food_travel_budget_paise: number;
+  base_general_budget_paise: number;
+  food_travel_income_paise: number;
+  general_income_paise: number;
+  total_additional_income_paise: number;
   net_pool_paise: number;
   food_travel_budget_paise: number;
   general_budget_paise: number;
@@ -118,6 +215,7 @@ export interface CycleSummary {
   net_saved_paise: number;
   savings_rate_bps: number;
   transaction_count: number;
+  income_count: number;
 }
 
 export interface TodayPulse {
@@ -146,12 +244,16 @@ export interface DashboardResponse {
   daily_strip: DailyPoint[];
   category_breakdown: CategoryBreakdownItem[];
   recent_transactions: TransactionRead[];
+  recent_incomes: AdditionalIncomeRead[];
+  open_loans_paise: number;
+  open_loans_people_count: number;
   available_cycles: CycleSummary[];
 }
 
 export interface HistoryResponse {
   cycles: CycleSummary[];
   all_time_net_pool_paise: number;
+  all_time_additional_income_paise: number;
   all_time_spent_paise: number;
   all_time_saved_paise: number;
   all_time_food_travel_saved_paise: number;

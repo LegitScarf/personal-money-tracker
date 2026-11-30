@@ -57,6 +57,15 @@ GENERAL_CATEGORIES = [
     "Emergency & other",
 ]
 
+INCOME_SOURCES = [
+    "Reimbursement",
+    "Bonus",
+    "Cashback",
+    "Gift",
+    "Freelance",
+    "Other income",
+]
+
 
 def get_access_passcode() -> str:
     return os.getenv("TRACKER_ACCESS_PASSCODE", "").strip()

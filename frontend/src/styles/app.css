@@ -667,6 +667,78 @@
   color: var(--color-accent-2);
 }
 
+/* Quick-log mode switch & Lending sheets */
+.mode-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+
+.mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+.person-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.person-sheet {
+  padding: var(--space-lg);
+  border-radius: var(--radius-card);
+  border: var(--rule-hair) solid var(--color-rule);
+  background-color: var(--color-paper-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.person-sheet__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-sm);
+  border-bottom: var(--rule-firm) solid var(--color-rule-2);
+}
+
+.loan-form-grid {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1.2fr) 9.5rem minmax(11rem, 1.5fr) 9.5rem auto;
+  gap: var(--space-sm);
+  align-items: end;
+}
+
+.repay-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.repay-inline .input {
+  width: 6.5rem;
+  min-height: 2rem;
+}
+
+@media (max-width: 64rem) {
+  .loan-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  .loan-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Responsive rules across mobile (375px), tablet (768px), desktop (1280px+) */
 @media (max-width: 64rem) {
   .allowance-strip,
