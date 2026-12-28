@@ -84,14 +84,18 @@ export function OverviewView({
     paceBadgeOpen = true;
   }
 
+  const isWeeklyMode = cycle.budget_mode === 'weekly_carry_forward';
+  const carrySign = today.carry_in_paise >= 0 ? '+' : '−';
+
   return (
     <>
       <section className="glass-panel" aria-label="Daily rolling allowance">
         <div className="allowance-strip">
           <div className="allowance-primary">
             <span className="section-label">
-              Remaining to spend today (Day {today.day_index} of {cycle.calendar_days},{' '}
-              {cycle.label})
+              {isWeeklyMode && today.week_index
+                ? `Remaining to spend today (Week ${today.week_index} of 4 · Day ${today.week_day_index} of ${today.week_total_days}, ${cycle.label})`
+                : `Remaining to spend today (Day ${today.day_index} of ${cycle.calendar_days}, ${cycle.label})`}
             </span>
 
             <div className="statement-row">
@@ -107,10 +111,21 @@ export function OverviewView({
             </div>
 
             <p className="section-label">
-              Started today with {formatInr(today.effective_allowance_paise, true)} capacity
-              ({formatInr(cycle.base_daily_allowance_paise)} base pace adjusted for prior days
-              and added income); {formatInr(today.spent_today_paise, true)} spent on food &
-              travel today.
+              {isWeeklyMode ? (
+                <>
+                  Base {formatInr(today.base_daily_paise, true)} {carrySign}{' '}
+                  {formatInr(Math.abs(today.carry_in_paise), true)} carry-in ={' '}
+                  {formatInr(today.effective_allowance_paise, true)} available today;{' '}
+                  {formatInr(today.spent_today_paise, true)} spent on food & travel today.
+                </>
+              ) : (
+                <>
+                  Started today with {formatInr(today.effective_allowance_paise, true)} capacity
+                  ({formatInr(cycle.base_daily_allowance_paise)} base pace adjusted for prior days
+                  and added income); {formatInr(today.spent_today_paise, true)} spent on food &
+                  travel today.
+                </>
+              )}
             </p>
           </div>
 
@@ -120,6 +135,20 @@ export function OverviewView({
                 <span className="kv-row__label">Today starting allowance</span>
                 <MoneyFigure paise={today.effective_allowance_paise} alwaysShowPaise />
               </div>
+
+              {isWeeklyMode && today.week_index && today.week_budget_paise !== null && (
+                <div className="kv-row">
+                  <span className="kv-row__label">
+                    Week {today.week_index} budget left
+                  </span>
+                  <span className="num">
+                    <MoneyFigure paise={today.week_remaining_paise ?? 0} />{' '}
+                    <span className="topbar__subtitle">
+                      / {formatInr(today.week_budget_paise)}
+                    </span>
+                  </span>
+                </div>
+              )}
 
               {cycle.total_additional_income_paise > 0 && (
                 <div className="kv-row">

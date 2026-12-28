@@ -49,6 +49,7 @@ def test_date_effective_additional_income_math() -> None:
         nominal_days=30,
         net_pool_paise=1_000_000,
         food_travel_budget_paise=300_000,
+        budget_mode="monthly_rolling",
         status="active",
         is_sample=False,
     )
@@ -126,7 +127,7 @@ def test_incomes_lending_and_cycle_purge_api() -> None:
         assert inc1.status_code == 201
 
         dash_inc = client.get("/api/dashboard").json()
-        assert dash_inc["cycle"]["food_travel_budget_paise"] == 330_000
+        assert dash_inc["cycle"]["food_travel_budget_paise"] == 430_000
         assert dash_inc["cycle"]["net_pool_paise"] == 1_030_000
 
         # 3. Lending: case-insensitive person grouping, partial repayment, and full settlement

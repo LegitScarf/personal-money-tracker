@@ -60,6 +60,9 @@ def update_settings(
     if payload.use_fixed_30_days is not None:
         settings.use_fixed_30_days = payload.use_fixed_30_days
 
+    if payload.budget_mode is not None:
+        settings.budget_mode = payload.budget_mode
+
     if payload.clear_daily_cap:
         settings.daily_cap_paise = None
     elif payload.daily_cap_paise is not None:
@@ -81,6 +84,7 @@ def update_settings(
             cycle.net_pool_paise = settings.net_pool_paise
             cycle.food_travel_budget_paise = settings.food_travel_budget_paise
             cycle.nominal_days = 30 if settings.use_fixed_30_days else cal_days
+            cycle.budget_mode = settings.budget_mode
             cycle.daily_cap_paise = settings.daily_cap_paise
 
     db.commit()
@@ -195,6 +199,7 @@ def export_backup_json(db: Session = Depends(get_db)) -> BackupPayload:
                 "start_date": c.start_date.isoformat(),
                 "end_date": c.end_date.isoformat(),
                 "nominal_days": c.nominal_days,
+                "budget_mode": c.budget_mode,
                 "net_pool_paise": c.net_pool_paise,
                 "food_travel_budget_paise": c.food_travel_budget_paise,
                 "daily_cap_paise": c.daily_cap_paise,
@@ -258,6 +263,7 @@ def restore_backup_json(
     settings.net_pool_paise = s_in.net_pool_paise
     settings.food_travel_budget_paise = s_in.food_travel_budget_paise
     settings.use_fixed_30_days = s_in.use_fixed_30_days
+    settings.budget_mode = s_in.budget_mode
     settings.daily_cap_paise = s_in.daily_cap_paise
     settings.default_theme = s_in.default_theme
     settings.quick_presets_json = json.dumps([p.model_dump() for p in s_in.quick_presets])
@@ -275,6 +281,7 @@ def restore_backup_json(
         parse_month_key(m_key)
         cycle = get_or_create_cycle_for_month(db, m_key, settings=settings)
         cycle.nominal_days = int(c_raw.get("nominal_days", cycle.nominal_days))
+        cycle.budget_mode = str(c_raw.get("budget_mode", cycle.budget_mode))
         cycle.net_pool_paise = int(c_raw.get("net_pool_paise", cycle.net_pool_paise))
         cycle.food_travel_budget_paise = int(
             c_raw.get("food_travel_budget_paise", cycle.food_travel_budget_paise)

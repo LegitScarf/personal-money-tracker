@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from ..config import (
+    DEFAULT_BUDGET_MODE,
     DEFAULT_QUICK_PRESETS,
     FOOD_TRAVEL_CATEGORIES,
     GENERAL_CATEGORIES,
@@ -81,6 +82,7 @@ def serialize_settings(settings: UserSettings) -> SettingsRead:
         food_travel_budget_paise=settings.food_travel_budget_paise,
         general_budget_paise=general_budget,
         use_fixed_30_days=settings.use_fixed_30_days,
+        budget_mode=getattr(settings, "budget_mode", DEFAULT_BUDGET_MODE),  # type: ignore[arg-type]
         daily_cap_paise=settings.daily_cap_paise,
         default_theme=settings.default_theme,  # type: ignore[arg-type]
         quick_presets=presets,
@@ -126,6 +128,7 @@ def get_or_create_cycle_for_month(
         nominal_days=nominal_days,
         net_pool_paise=settings.net_pool_paise,
         food_travel_budget_paise=settings.food_travel_budget_paise,
+        budget_mode=getattr(settings, "budget_mode", DEFAULT_BUDGET_MODE),
         daily_cap_paise=settings.daily_cap_paise,
         status=status,
         is_sample=is_sample,

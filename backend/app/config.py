@@ -29,7 +29,9 @@ def resolve_database_url() -> str:
 DATABASE_URL = resolve_database_url()
 
 DEFAULT_NET_POOL_PAISE = 1_000_000       # INR 10,000.00
-DEFAULT_FOOD_TRAVEL_PAISE = 300_000      # INR 3,000.00
+DEFAULT_FOOD_TRAVEL_PAISE = 400_000      # INR 4,000.00 (4000:6000 split)
+DEFAULT_BUDGET_MODE = "weekly_carry_forward"
+WEEKS_PER_MONTH = 4
 
 DEFAULT_QUICK_PRESETS = [
     {"label": "Chai", "amount_paise": 2000, "category": "Chai & snacks", "pool": "food_travel"},

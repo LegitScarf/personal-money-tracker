@@ -3,6 +3,7 @@ export type ThemeType = 'dusk' | 'almanac';
 export type CycleStatus = 'active' | 'closed';
 export type DayStatus = 'past' | 'today' | 'future';
 export type LoanStatus = 'open' | 'settled';
+export type BudgetMode = 'monthly_rolling' | 'weekly_carry_forward';
 export type AppTab = 'overview' | 'ledger' | 'lending' | 'history' | 'settings';
 
 export interface AuthStatusResponse {
@@ -22,6 +23,7 @@ export interface SettingsRead {
   food_travel_budget_paise: number;
   general_budget_paise: number;
   use_fixed_30_days: boolean;
+  budget_mode: BudgetMode;
   daily_cap_paise: number | null;
   default_theme: ThemeType;
   quick_presets: QuickPreset[];
@@ -34,6 +36,7 @@ export interface SettingsUpdate {
   net_pool_paise?: number;
   food_travel_budget_paise?: number;
   use_fixed_30_days?: boolean;
+  budget_mode?: BudgetMode;
   daily_cap_paise?: number;
   clear_daily_cap?: boolean;
   default_theme?: ThemeType;
@@ -165,6 +168,12 @@ export interface LendingOverviewResponse {
 export interface DailyPoint {
   day_index: number;
   date: string;
+  week_index: number | null;
+  week_day_index: number | null;
+  week_total_days: number | null;
+  base_daily_paise: number;
+  carry_in_paise: number;
+  carry_out_paise: number;
   raw_allowance_paise: number;
   effective_allowance_paise: number;
   spent_paise: number;
@@ -191,6 +200,8 @@ export interface CycleSummary {
   end_date: string;
   calendar_days: number;
   nominal_days: number;
+  budget_mode: BudgetMode;
+  weekly_food_travel_budget_paise: number;
   status: CycleStatus;
   is_sample: boolean;
   base_net_pool_paise: number;
@@ -221,6 +232,15 @@ export interface CycleSummary {
 export interface TodayPulse {
   reference_date: string;
   day_index: number;
+  week_index: number | null;
+  week_day_index: number | null;
+  week_total_days: number | null;
+  week_budget_paise: number | null;
+  week_spent_paise: number | null;
+  week_remaining_paise: number | null;
+  base_daily_paise: number;
+  carry_in_paise: number;
+  next_day_base_paise: number;
   remaining_days_including_today: number;
   days_after_today: number;
   is_near_cycle_end: boolean;

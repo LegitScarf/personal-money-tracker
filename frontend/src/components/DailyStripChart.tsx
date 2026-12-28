@@ -55,18 +55,33 @@ export function DailyStripChart({ cycle, dailyStrip }: DailyStripChartProps) {
     dailyStrip[dailyStrip.length - 1] ??
     null;
 
+  const isWeeklyMode = cycle.budget_mode === 'weekly_carry_forward';
+  const weekStarts = isWeeklyMode
+    ? dailyStrip
+        .map((d, idx) => ({ d, idx }))
+        .filter(({ d, idx }) => idx === 0 || d.week_index !== dailyStrip[idx - 1]?.week_index)
+    : [];
+
   return (
     <section className="chart-block" aria-label="Daily food and travel pace">
       <div className="chart-header">
         <div>
           <h2 className="chart-title">
-            30-day rolling food & travel strip ({cycle.label})
+            {isWeeklyMode
+              ? `Weekly carry-forward food & travel strip (${cycle.label})`
+              : `30-day rolling food & travel strip (${cycle.label})`}
           </h2>
           {focusDay && (
             <p className="section-label num">
+              {isWeeklyMode && focusDay.week_index ? `W${focusDay.week_index} · ` : ''}
               Day {focusDay.day_index} ({formatShortDate(focusDay.date)}): spent{' '}
               {formatInr(focusDay.spent_paise, true)} against{' '}
               {formatInr(focusDay.effective_allowance_paise, true)} allowance
+              {isWeeklyMode
+                ? ` (base ${formatInr(focusDay.base_daily_paise, true)} ${
+                    focusDay.carry_in_paise >= 0 ? '+' : '−'
+                  } ${formatInr(Math.abs(focusDay.carry_in_paise), true)} carry)`
+                : ''}
               {focusDay.status === 'future' ? ' (upcoming)' : ''}
             </p>
           )}
@@ -83,7 +98,7 @@ export function DailyStripChart({ cycle, dailyStrip }: DailyStripChartProps) {
           </span>
           <span className="legend-item">
             <span className="legend-swatch legend-swatch--neutral" />
-            <span>Rolling allowance curve</span>
+            <span>{isWeeklyMode ? 'Carry-forward allowance' : 'Rolling allowance curve'}</span>
           </span>
         </div>
       </div>
@@ -137,6 +152,35 @@ export function DailyStripChart({ cycle, dailyStrip }: DailyStripChartProps) {
                   className="num"
                 >
                   {formatInr(tick)}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Weekly boundary dividers in weekly carry-forward mode */}
+          {weekStarts.map(({ d, idx }) => {
+            const boundaryX = padLeft + idx * slotWidth;
+            return (
+              <g key={`wk-${d.week_index}`}>
+                {idx > 0 && (
+                  <line
+                    x1={boundaryX}
+                    y1={padTop}
+                    x2={boundaryX}
+                    y2={padTop + plotHeight}
+                    stroke="var(--color-rule)"
+                    strokeWidth="1"
+                    strokeDasharray="3 3"
+                  />
+                )}
+                <text
+                  x={boundaryX + 4}
+                  y={padTop - 6}
+                  fill="var(--color-muted)"
+                  fontSize="10"
+                  className="num"
+                >
+                  W{d.week_index}
                 </text>
               </g>
             );
@@ -290,7 +334,9 @@ export function DailyStripChart({ cycle, dailyStrip }: DailyStripChartProps) {
             />
           </span>
           <span className="ruled-tally__sub num">
-            Base pace {formatInr(cycle.base_daily_allowance_paise)}/day ({cycle.nominal_days}d)
+            {isWeeklyMode
+              ? `${formatInr(cycle.weekly_food_travel_budget_paise)}/week · 4 balanced weeks`
+              : `Base pace ${formatInr(cycle.base_daily_allowance_paise)}/day (${cycle.nominal_days}d)`}
           </span>
         </div>
 

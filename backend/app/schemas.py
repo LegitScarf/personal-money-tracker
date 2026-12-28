@@ -10,6 +10,7 @@ ThemeType = Literal["dusk", "almanac"]
 CycleStatus = Literal["active", "closed"]
 DayStatus = Literal["past", "today", "future"]
 LoanStatus = Literal["open", "settled"]
+BudgetMode = Literal["monthly_rolling", "weekly_carry_forward"]
 
 
 class QuickPreset(BaseModel):
@@ -24,6 +25,7 @@ class SettingsRead(BaseModel):
     food_travel_budget_paise: int
     general_budget_paise: int
     use_fixed_30_days: bool
+    budget_mode: BudgetMode
     daily_cap_paise: int | None
     default_theme: ThemeType
     quick_presets: list[QuickPreset]
@@ -36,6 +38,7 @@ class SettingsUpdate(BaseModel):
     net_pool_paise: int | None = Field(default=None, gt=0, le=100_000_000)
     food_travel_budget_paise: int | None = Field(default=None, gt=0, le=100_000_000)
     use_fixed_30_days: bool | None = None
+    budget_mode: BudgetMode | None = None
     daily_cap_paise: int | None = Field(default=None, gt=0, le=100_000_000)
     clear_daily_cap: bool = False
     default_theme: ThemeType | None = None
@@ -167,6 +170,12 @@ class LendingOverviewResponse(BaseModel):
 class DailyPoint(BaseModel):
     day_index: int
     date: date
+    week_index: int | None = None
+    week_day_index: int | None = None
+    week_total_days: int | None = None
+    base_daily_paise: int = 0
+    carry_in_paise: int = 0
+    carry_out_paise: int = 0
     raw_allowance_paise: int
     effective_allowance_paise: int
     spent_paise: int
@@ -193,6 +202,8 @@ class CycleSummary(BaseModel):
     end_date: date
     calendar_days: int
     nominal_days: int
+    budget_mode: BudgetMode
+    weekly_food_travel_budget_paise: int
     status: CycleStatus
     is_sample: bool
     base_net_pool_paise: int
@@ -223,6 +234,15 @@ class CycleSummary(BaseModel):
 class TodayPulse(BaseModel):
     reference_date: date
     day_index: int
+    week_index: int | None = None
+    week_day_index: int | None = None
+    week_total_days: int | None = None
+    week_budget_paise: int | None = None
+    week_spent_paise: int | None = None
+    week_remaining_paise: int | None = None
+    base_daily_paise: int = 0
+    carry_in_paise: int = 0
+    next_day_base_paise: int = 0
     remaining_days_including_today: int
     days_after_today: int
     is_near_cycle_end: bool

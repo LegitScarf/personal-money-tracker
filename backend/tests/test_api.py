@@ -40,7 +40,8 @@ def test_full_api_lifecycle() -> None:
 
     dash = client.get("/api/dashboard").json()
     assert dash["cycle"]["net_pool_paise"] == 1_000_000
-    assert dash["cycle"]["food_travel_budget_paise"] == 300_000
+    assert dash["cycle"]["food_travel_budget_paise"] == 400_000
+    assert dash["cycle"]["budget_mode"] == "weekly_carry_forward"
     assert dash["cycle"]["net_saved_paise"] == 1_000_000
 
     # 2. Create Food & Travel transaction on Day 1 of current cycle
@@ -58,10 +59,12 @@ def test_full_api_lifecycle() -> None:
     assert create_res.status_code == 201
     tx_id = create_res.json()["id"]
 
-    # 3. Verify rolling math updates across daily strip
+    # 3. Verify carry-forward math updates across daily strip
     dash_after = client.get("/api/dashboard").json()
-    assert dash_after["daily_strip"][0]["spent_paise"] == 2500
-    assert dash_after["daily_strip"][1]["raw_allowance_paise"] == 10_259
+    d0 = dash_after["daily_strip"][0]
+    d1 = dash_after["daily_strip"][1]
+    assert d0["spent_paise"] == 2500
+    assert d1["raw_allowance_paise"] == d1["base_daily_paise"] + (d0["base_daily_paise"] - 2500)
     assert dash_after["cycle"]["net_saved_paise"] == 997_500
 
     # 4. Update & Delete (returning snapshot for Undo)

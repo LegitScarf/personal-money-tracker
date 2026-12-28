@@ -7,6 +7,7 @@ from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Tex
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .config import (
+    DEFAULT_BUDGET_MODE,
     DEFAULT_FOOD_TRAVEL_PAISE,
     DEFAULT_NET_POOL_PAISE,
     DEFAULT_QUICK_PRESETS,
@@ -24,6 +25,9 @@ class UserSettings(Base):
         Integer, nullable=False, default=DEFAULT_FOOD_TRAVEL_PAISE
     )
     use_fixed_30_days: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    budget_mode: Mapped[str] = mapped_column(
+        String(24), nullable=False, default=DEFAULT_BUDGET_MODE
+    )
     daily_cap_paise: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     default_theme: Mapped[str] = mapped_column(String(24), nullable=False, default="dusk")
     quick_presets_json: Mapped[str] = mapped_column(
@@ -46,6 +50,9 @@ class BudgetCycle(Base):
     net_pool_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=DEFAULT_NET_POOL_PAISE)
     food_travel_budget_paise: Mapped[int] = mapped_column(
         Integer, nullable=False, default=DEFAULT_FOOD_TRAVEL_PAISE
+    )
+    budget_mode: Mapped[str] = mapped_column(
+        String(24), nullable=False, default=DEFAULT_BUDGET_MODE
     )
     daily_cap_paise: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")

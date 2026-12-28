@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { api } from '../lib/apiClient';
 import { formatInr, parseRupeesInputToPaise } from '../lib/format';
-import type { SettingsRead, ThemeType } from '../types/api';
+import type { BudgetMode, SettingsRead, ThemeType } from '../types/api';
 
 interface SettingsViewProps {
   settings: SettingsRead | null;
@@ -22,7 +22,10 @@ export function SettingsView({
     settings ? (settings.net_pool_paise / 100).toString() : '10000'
   );
   const [ftRupees, setFtRupees] = useState<string>(
-    settings ? (settings.food_travel_budget_paise / 100).toString() : '3000'
+    settings ? (settings.food_travel_budget_paise / 100).toString() : '4000'
+  );
+  const [budgetMode, setBudgetMode] = useState<BudgetMode>(
+    settings?.budget_mode ?? 'weekly_carry_forward'
   );
   const [fixed30, setFixed30] = useState<boolean>(settings?.use_fixed_30_days ?? true);
   const [capRupees, setCapRupees] = useState<string>(
@@ -71,6 +74,7 @@ export function SettingsView({
         net_pool_paise: netPaise,
         food_travel_budget_paise: ftPaise,
         use_fixed_30_days: fixed30,
+        budget_mode: budgetMode,
         daily_cap_paise: capPaise ?? undefined,
         clear_daily_cap: !trimmedCap,
         default_theme: theme,
@@ -175,23 +179,51 @@ export function SettingsView({
         </div>
 
         <div className="field">
-          <label className="field__label" htmlFor="set-day-mode">
-            Daily allowance denominator
+          <label className="field__label" htmlFor="set-budget-mode">
+            Daily budget calculation method
           </label>
           <select
-            id="set-day-mode"
+            id="set-budget-mode"
             className="select"
-            value={fixed30 ? 'fixed30' : 'calendar'}
-            onChange={(e) => setFixed30(e.target.value === 'fixed30')}
+            value={budgetMode}
+            onChange={(e) => setBudgetMode(e.target.value as BudgetMode)}
           >
-            <option value="fixed30">
-              Fixed 30-day average (₹3,000 / 30 = ₹100.00 base/day)
+            <option value="weekly_carry_forward">
+              Weekly carry-forward (4 balanced weeks, remaining adds to next day)
             </option>
-            <option value="calendar">
-              Exact calendar days in month (28, 29, 30, or 31 days)
+            <option value="monthly_rolling">
+              Monthly equal redistribution (legacy rolling average)
             </option>
           </select>
+          {budgetMode === 'weekly_carry_forward' && (
+            <span className="topbar__subtitle num">
+              Weekly food & travel target:{' '}
+              {formatInr(Math.round((parseRupeesInputToPaise(ftRupees) ?? 0) / 4))}/week
+              (continuous day-to-day carry across all 4 weeks)
+            </span>
+          )}
         </div>
+
+        {budgetMode === 'monthly_rolling' && (
+          <div className="field">
+            <label className="field__label" htmlFor="set-day-mode">
+              Daily allowance denominator
+            </label>
+            <select
+              id="set-day-mode"
+              className="select"
+              value={fixed30 ? 'fixed30' : 'calendar'}
+              onChange={(e) => setFixed30(e.target.value === 'fixed30')}
+            >
+              <option value="fixed30">
+                Fixed 30-day average (₹3,000 / 30 = ₹100.00 base/day)
+              </option>
+              <option value="calendar">
+                Exact calendar days in month (28, 29, 30, or 31 days)
+              </option>
+            </select>
+          </div>
+        )}
 
         <div className="field">
           <label className="field__label" htmlFor="set-cap">

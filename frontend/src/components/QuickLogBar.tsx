@@ -79,6 +79,7 @@ export function QuickLogBar({
     }
   }
 
+  const isWeeklyMode = cycle.budget_mode === 'weekly_carry_forward';
   const draftPaise = parseRupeesInputToPaise(amountStr) ?? 0;
 
   let liveProjectionText: string | null = null;
@@ -89,17 +90,23 @@ export function QuickLogBar({
       !assignNextCycle &&
       todayPulse.days_after_today > 0
     ) {
-      const currentSpentThroughToday = cycle.food_travel_spent_paise;
-      const remBudgetAfterDraft =
-        cycle.food_travel_budget_paise - (currentSpentThroughToday + draftPaise);
-      const remDaysTomorrow = Math.max(
-        1,
-        cycle.nominal_days - todayPulse.day_index
-      );
-      const rawProjected =
-        remBudgetAfterDraft > 0
-          ? Math.round(remBudgetAfterDraft / remDaysTomorrow)
-          : 0;
+      let rawProjected: number;
+      if (isWeeklyMode) {
+        const projectedCarryOut = todayPulse.remaining_today_paise - draftPaise;
+        rawProjected = Math.max(0, todayPulse.next_day_base_paise + projectedCarryOut);
+      } else {
+        const currentSpentThroughToday = cycle.food_travel_spent_paise;
+        const remBudgetAfterDraft =
+          cycle.food_travel_budget_paise - (currentSpentThroughToday + draftPaise);
+        const remDaysTomorrow = Math.max(
+          1,
+          cycle.nominal_days - todayPulse.day_index
+        );
+        rawProjected =
+          remBudgetAfterDraft > 0
+            ? Math.round(remBudgetAfterDraft / remDaysTomorrow)
+            : 0;
+      }
       const cappedProjected =
         cycle.daily_cap_paise && rawProjected > cycle.daily_cap_paise
           ? cycle.daily_cap_paise
@@ -113,16 +120,27 @@ export function QuickLogBar({
     }
   } else if (draftPaise > 0) {
     if (pool === 'food_travel') {
-      const remDays = Math.max(1, todayPulse.remaining_days_including_today);
-      const dailyBoost = Math.round(draftPaise / remDays);
-      liveProjectionText = `Adding ${formatInr(
-        draftPaise
-      )} to Food & travel boosts daily allowance by +${formatInr(
-        dailyBoost,
-        true
-      )}/day across ${remDays}d (new cap ${formatInr(
-        cycle.food_travel_budget_paise + draftPaise
-      )}).`;
+      if (isWeeklyMode) {
+        liveProjectionText = `Adding ${formatInr(
+          draftPaise
+        )} to Food & travel adds +${formatInr(
+          draftPaise,
+          true
+        )} directly to today's carry-forward balance (new monthly cap ${formatInr(
+          cycle.food_travel_budget_paise + draftPaise
+        )}).`;
+      } else {
+        const remDays = Math.max(1, todayPulse.remaining_days_including_today);
+        const dailyBoost = Math.round(draftPaise / remDays);
+        liveProjectionText = `Adding ${formatInr(
+          draftPaise
+        )} to Food & travel boosts daily allowance by +${formatInr(
+          dailyBoost,
+          true
+        )}/day across ${remDays}d (new cap ${formatInr(
+          cycle.food_travel_budget_paise + draftPaise
+        )}).`;
+      }
     } else {
       liveProjectionText = `Adding ${formatInr(
         draftPaise
@@ -395,7 +413,9 @@ export function QuickLogBar({
             <span className="num">{liveProjectionText}</span>
           ) : mode === 'expense' ? (
             <span>
-              Unspent daily allowance rolls forward automatically across remaining days.
+              {isWeeklyMode
+                ? 'Unspent daily balance carries directly into tomorrow’s budget (continuous across 4 balanced weeks).'
+                : 'Unspent daily allowance rolls forward automatically across remaining days.'}
             </span>
           ) : (
             <span>
